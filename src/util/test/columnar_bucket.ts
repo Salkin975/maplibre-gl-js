@@ -8,9 +8,7 @@ import {LineBucket} from '../../data/bucket/line_bucket.ts';
 import {SymbolStyleLayer} from '../../style/style_layer/symbol_style_layer.ts';
 import {SymbolBucket, type SymbolFeature} from '../../data/bucket/symbol_bucket.ts';
 import {MLTVectorTileLayer} from '../../source/vector_tile_mlt.ts';
-import {FeatureIndex} from '../../data/feature_index.ts';
-import {OverscaledTileID} from '../../tile/tile_id.ts';
-import {SubdivisionGranularitySetting} from '../../render/subdivision_granularity_settings.ts';
+import {createPopulateOptions} from '../../../test/unit/lib/tile.ts';
 
 import type {FeatureTable} from '@maplibre/mlt';
 import type {FilterSpecification, Formatted} from '@maplibre/maplibre-gl-style-spec';
@@ -18,6 +16,7 @@ import type {TypedStyleLayer} from '../../style/style_layer/typed_style_layer.ts
 import type {StructArray} from '../struct_array.ts';
 import type {Bucket, BucketParameters, IndexedFeature, PopulateParameters} from '../../data/bucket.ts';
 import type {CanonicalTileID} from '../../tile/tile_id.ts';
+import type {FeatureIndex} from '../../data/feature_index.ts';
 import type {Segment} from '../../data/segment.ts';
 
 /** The zoom level at which the columnar bucket tests evaluate their style layers and place their tile. */
@@ -82,13 +81,8 @@ export function bucketParameters<Layer extends TypedStyleLayer>(layer: Layer, en
  * which records what a bucket indexes instead of indexing it.
  */
 export function populateOptions(): {options: PopulateParameters; insert: MockInstance<FeatureIndex['insert']>} {
-    const featureIndex = new FeatureIndex(new OverscaledTileID(ZOOM, 0, ZOOM, 0, 0));
-    const insert = vi.spyOn(featureIndex, 'insert').mockImplementation(() => {});
-    const options = {
-        featureIndex,
-        iconDependencies: {}, patternDependencies: {}, glyphDependencies: {}, dashDependencies: {},
-        availableImages: [], subdivisionGranularity: SubdivisionGranularitySetting.noSubdivision
-    } as unknown as PopulateParameters;
+    const options = createPopulateOptions([]);
+    const insert = vi.spyOn(options.featureIndex, 'insert').mockImplementation(() => {});
     return {options, insert};
 }
 
