@@ -3,7 +3,7 @@ import earcut from 'earcut';
 import {clamp, warnOnce} from '../../../util/util.ts';
 import {EXTENT} from '../../extent.ts';
 import {MAX_COORDINATE, MIN_COORDINATE} from '../../load_geometry.ts';
-import {EARCUT_MAX_RINGS} from '../fill_bucket.ts';
+import {EARCUT_MAX_RINGS} from '../earcut_max_rings.ts';
 import {SegmentVector} from '../../segment.ts';
 import {tessellatedVertexBase, triangleCrossProduct} from '../../../source/vector_tile_mlt.ts';
 import {fixWindingOrder} from '../../../render/subdivision.ts';
