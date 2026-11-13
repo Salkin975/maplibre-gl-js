@@ -4,12 +4,16 @@ import {EXTENT} from './extent.ts';
 import type Point from '@mapbox/point-geometry';
 import type {VectorTileFeatureLike} from '@maplibre/vt-pbf';
 
-// These bounds define the minimum and maximum supported coordinate values.
-// While visible coordinates are within [0, EXTENT], tiles may theoretically
-// contain coordinates within [-Infinity, Infinity]. Our range is limited by the
-// number of bits used to represent the coordinate.
 const BITS = 15;
+
+/**
+ * The largest supported coordinate value. While visible coordinates are within [0, EXTENT], tiles may
+ * theoretically contain coordinates within [-Infinity, Infinity]. The range is limited by the number of
+ * bits used to represent a coordinate.
+ */
 export const MAX_COORDINATE: number = Math.pow(2, BITS - 1) - 1;
+
+/** The smallest supported coordinate value, see {@link MAX_COORDINATE}. */
 export const MIN_COORDINATE: number = -MAX_COORDINATE - 1;
 
 /**
