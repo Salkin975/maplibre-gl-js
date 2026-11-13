@@ -7,6 +7,7 @@ import {GlyphAtlas} from '../render/glyph_atlas.ts';
 import {EvaluationParameters} from '../style/evaluation_parameters.ts';
 import {OverscaledTileID} from '../tile/tile_id.ts';
 import {type GetDashesResponse, MessageType, type GetImagesResponse} from '../util/actor_messages.ts';
+import {filterFeatureTable} from '@maplibre/mlt';
 import {hasRingTopology, isMLTVectorTileLayer, isPreTessellated, MLTVectorTile, type MLTVectorTileLayer} from './vector_tile_mlt.ts';
 
 import type {Bucket, IndexedFeature, PopulateParameters} from '../data/bucket.ts';
@@ -115,7 +116,7 @@ export class WorkerTile {
                 }
             }
             let mltRows: IndexedFeature[] | undefined;
-            const trianglesOnly = holdsTrianglesOnly(mltLayer);
+            const trianglesOnly = mltLayer !== undefined && holdsTrianglesOnly(mltLayer);
 
             for (const family of layerFamilies[sourceLayerId]) {
                 const layer = family[0];
@@ -126,7 +127,7 @@ export class WorkerTile {
                 if (layer.isHidden(this.zoom, true)) continue;
                 recalculateLayers(family, this.zoom, availableImages);
 
-                const bucket = layer.createBucket({
+                const bucket = trianglesOnly && !canPlanFilter(mltLayer, layer, this.zoom) ? undefined : layer.createBucket({
                     encoding: mltLayer ? 'mlt' : 'mvt',
                     index: featureIndex.bucketLayerIDs.length,
                     layers: family,
@@ -137,7 +138,7 @@ export class WorkerTile {
                     sourceLayerIndex,
                     sourceID: this.source
                 });
-                if (trianglesOnly && !bucket.isColumnar) {
+                if (!bucket || (trianglesOnly && !bucket.isColumnar)) {
                     warnOnce(`Layer "${layer.id}" reads a pre-tessellated source layer that stores only triangles and cannot be drawn from its columns, so the layer is skipped.`);
                     continue;
                 }
@@ -239,14 +240,23 @@ export class WorkerTile {
  *
  * The row view of such a layer has no rings to give, only the tile's triangles, each as a ring of its
  * own: a line layer drawn from the rows outlines every triangle, and a fill layer every triangle's
- * edges. `parse()` therefore skips, with one warning per layer, every style layer over it whose bucket
- * is not columnar: a fill, line or symbol layer whose filter cannot be planned over the columns, and
- * every circle, heatmap and fill-extrusion layer. A line layer over it is skipped on the columnar path
+ * edges. `parse()` therefore skips, with one warning per layer, every style layer over it that no
+ * columnar bucket draws: a layer whose filter cannot be planned over the columns, checked with
+ * {@link canPlanFilter} before its bucket is created, and every circle, heatmap and fill-extrusion layer. A line layer over it is skipped on the columnar path
  * as well, since the triangles hold no line to draw, see `populateColumnarLine()`.
  */
-function holdsTrianglesOnly(mltLayer: MLTVectorTileLayer | undefined): boolean {
-    const geometryVector = mltLayer?.featureTable.geometryVector ?? null;
+function holdsTrianglesOnly(mltLayer: MLTVectorTileLayer): boolean {
+    const geometryVector = mltLayer.featureTable.geometryVector;
     return isPreTessellated(geometryVector) && !hasRingTopology(geometryVector);
+}
+
+/**
+ * Tells whether the filter of `layer` can be planned over the columns of `mltLayer` at `zoom`. Unlike
+ * the bucket constructor's check, it logs no warning when the filter cannot be planned. When it can,
+ * the filter is run over the columns once.
+ */
+function canPlanFilter(mltLayer: MLTVectorTileLayer, layer: StyleLayer, zoom: number): boolean {
+    return filterFeatureTable(mltLayer.featureTable, layer.filter, zoom) !== undefined;
 }
 
 function recalculateLayers(layers: readonly StyleLayer[], zoom: number, availableImages: string[]) {

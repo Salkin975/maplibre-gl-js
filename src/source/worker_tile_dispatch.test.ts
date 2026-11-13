@@ -225,8 +225,8 @@ describe('WorkerTile on a pre-tessellated layer without rings', () => {
         expect(first.buckets).toHaveLength(0);
         expect(second.buckets).toHaveLength(0);
         expect(first.featureIndex.bucketLayerIDs).toEqual([]);
-        const skipped = warn.mock.calls.filter(([message]) => message.includes('"outline"') && message.includes('pre-tessellated'));
-        expect(skipped).toHaveLength(1);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toMatch(/"outline".*pre-tessellated.*skipped/);
     });
 
     test('draws the tile\'s triangles for a layer whose filter can be planned', async () => {
