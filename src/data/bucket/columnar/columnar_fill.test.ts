@@ -1,20 +1,15 @@
 import {describe, test, expect, vi, afterEach} from 'vitest';
 import {encodeTile, decodeTile, type GpuVector} from '@maplibre/mlt';
-import {FillStyleLayer} from '../../../style/style_layer/fill_style_layer.ts';
-import {EvaluationParameters} from '../../../style/evaluation_parameters.ts';
 import {FillBucket} from '../fill_bucket.ts';
 import {MLTVectorTileLayer} from '../../../source/vector_tile_mlt.ts';
 import {SubdivisionGranularityExpression, SubdivisionGranularitySetting} from '../../../render/subdivision_granularity_settings.ts';
 import {preTessellatedTables, triangleOnlyLayer} from '../../../util/test/mlt.ts';
-import {CANONICAL, FILL_BUCKETS, ZOOM, bucketParameters, createFillLayer, fillArrays, populateBoth, populateOptions, rowsOf} from '../../../util/test/columnar_bucket.ts';
+import {CANONICAL, FILL_BUCKETS, INNER_CANONICAL, bucketParameters, createFillLayer, createPatternFillLayer, fillArrays, populateBoth, populateOptions, rowsOf} from '../../../util/test/columnar_bucket.ts';
 
 import type Point from '@mapbox/point-geometry';
 import type {FilterSpecification} from '@maplibre/maplibre-gl-style-spec';
 import type {Bucket, IndexedFeature} from '../../bucket.ts';
 import type {CanonicalTileID} from '../../../tile/tile_id.ts';
-
-/** A tile that borders neither edge of the world, so `subdividePolygon()` adds no pole geometry to it. */
-const INNER_CANONICAL = {z: ZOOM, x: 3, y: 4} as CanonicalTileID;
 
 /** Three ring-encoded polygons: a square with a hole, a triangle, and another square. */
 function encodePolygons(): Uint8Array {
@@ -78,14 +73,6 @@ function ringBoxes(geometry: Point[][]): number[][] {
         Math.min(...ring.map(p => p.x)), Math.min(...ring.map(p => p.y)),
         Math.max(...ring.map(p => p.x)), Math.max(...ring.map(p => p.y)),
     ]);
-}
-
-function patternLayer(): FillStyleLayer {
-    const layer = new FillStyleLayer({
-        id: 'fill', type: 'fill', source: 's', 'source-layer': 'land', paint: {'fill-pattern': 'stripes'}
-    } as any, {});
-    layer.recalculate(new EvaluationParameters(ZOOM), []);
-    return layer;
 }
 
 /** The boxes of each insert at the time of the call, before anything could fill them in. */
@@ -194,8 +181,8 @@ describe('FillBucket populated from the columns of ring-encoded polygons in a ti
     test('indexes a pattern fill, which it writes only later, with the same boxes as from the rows', () => {
         const table = decodeTile(encodeMultiPolygons())[0];
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const row = indexedBoxes(new FillBucket(bucketParameters(patternLayer())), rowsOf(new MLTVectorTileLayer(table)));
-        const columnar = indexedBoxes(new FillBucket(bucketParameters(patternLayer())), new MLTVectorTileLayer(table));
+        const row = indexedBoxes(new FillBucket(bucketParameters(createPatternFillLayer())), rowsOf(new MLTVectorTileLayer(table)));
+        const columnar = indexedBoxes(new FillBucket(bucketParameters(createPatternFillLayer())), new MLTVectorTileLayer(table));
 
         expect(columnar).toEqual(row);
         expect(columnar.flat().length).toBeGreaterThan(0);

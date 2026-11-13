@@ -26,6 +26,9 @@ export const ZOOM = 5;
 /** The tile the columnar bucket tests populate their buckets for, at the top left corner of the world. */
 export const CANONICAL = {z: ZOOM, x: 0, y: 0} as CanonicalTileID;
 
+/** A tile that borders neither edge of the world, so `subdividePolygon()` adds no pole geometry to it. */
+export const INNER_CANONICAL = {z: ZOOM, x: 3, y: 4} as CanonicalTileID;
+
 /**
  * A bucket class and the style layer it draws, with what a test compares between two of its buckets
  * after populating one from a tile's rows and the other from its columns.
@@ -52,6 +55,15 @@ export type FillArrays = {
 export function createFillLayer(filter?: FilterSpecification, layout: Record<string, unknown> = {}): FillStyleLayer {
     const layer = new FillStyleLayer({
         id: 'fill', type: 'fill', source: 's', 'source-layer': 'land', filter, layout, paint: {'fill-color': 'red'}
+    } as any, {});
+    layer.recalculate(new EvaluationParameters(ZOOM), []);
+    return layer;
+}
+
+/** Returns a fill layer on the source layer `land` with the pattern `stripes`, evaluated at {@link ZOOM}. */
+export function createPatternFillLayer(): FillStyleLayer {
+    const layer = new FillStyleLayer({
+        id: 'fill', type: 'fill', source: 's', 'source-layer': 'land', paint: {'fill-pattern': 'stripes'}
     } as any, {});
     layer.recalculate(new EvaluationParameters(ZOOM), []);
     return layer;

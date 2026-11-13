@@ -8,7 +8,8 @@ import {FillBucket} from '../data/bucket/fill_bucket.ts';
 import {LineBucket} from '../data/bucket/line_bucket.ts';
 import {SymbolBucket} from '../data/bucket/symbol_bucket.ts';
 import {MLTVectorTileLayer} from '../source/vector_tile_mlt.ts';
-import {CANONICAL, bucketParameters, createFillLayer, createLineLayer, createSymbolLayer, populateOptions} from './test/columnar_bucket.ts';
+import {triangleOnlyLayer} from './test/mlt.ts';
+import {CANONICAL, INNER_CANONICAL, bucketParameters, createFillLayer, createLineLayer, createPatternFillLayer, createSymbolLayer, populateOptions} from './test/columnar_bucket.ts';
 
 /** Returns the MLT layer `name` of a tile with a polygon in `land`, a line in `roads` and a point in `places`. */
 function mltLayer(name: string): MLTVectorTileLayer {
@@ -208,6 +209,17 @@ describe('web worker transfer', () => {
         expect(received).not.toHaveProperty('sourceLayerIndex');
     });
 
+    test('a columnar FillBucket that waits for its patterns reaches the main thread without the tile geometry', () => {
+        const bucket = new FillBucket(bucketParameters(createPatternFillLayer()));
+        bucket.populate(triangleOnlyLayer(), populateOptions().options, INNER_CANONICAL);
+
+        const received = transferred(bucket);
+
+        expect(bucket.tileGeometry).toBeDefined();
+        expect(received).toBeInstanceOf(FillBucket);
+        expect(received).not.toHaveProperty('tileGeometry');
+    });
+
     test('a columnar LineBucket reaches the main thread with its arrays and without its worker-only fields', () => {
         const bucket = new LineBucket(bucketParameters(createLineLayer()));
         bucket.populate(mltLayer('roads'), populateOptions().options, CANONICAL);
@@ -222,6 +234,7 @@ describe('web worker transfer', () => {
         expect(received.layerIds).toEqual(['line']);
         expect(received).not.toHaveProperty('isColumnar');
         expect(received).not.toHaveProperty('sourceLayerIndex');
+        expect(received).not.toHaveProperty('hasLineClipColumns');
     });
 
     test('a columnar SymbolBucket reaches the main thread with the source layer placement reads and without isColumnar', () => {
