@@ -4,7 +4,7 @@ import path from 'path';
 import Point from '@mapbox/point-geometry';
 import {classifyRings} from '@maplibre/maplibre-gl-style-spec';
 import {GEOMETRY_TYPE, FeatureTable, GeometryVector, decodeTile, encodeTile} from '@maplibre/mlt';
-import {createTriangleOnlyGpuVector, triangleOnlyLayer} from '../util/test/mlt.ts';
+import {TriangleOnlyGpuVector, triangleOnlyLayer} from '../util/test/mlt.ts';
 import {MLTVectorTile, MLTVectorTileLayer, hasRingTopology, isMLTVectorTileLayer, tessellatedVertexBase} from './vector_tile_mlt';
 
 function encode(): ArrayBuffer {
@@ -256,7 +256,7 @@ describe('MLTVectorTileLayer on a pre-tessellated layer', () => {
     });
 
     test('winds every triangle as an exterior ring, so that each one stays a polygon of its own', () => {
-        const square = createTriangleOnlyGpuVector(
+        const square = new TriangleOnlyGpuVector(
             new Uint32Array([GEOMETRY_TYPE.POLYGON]),
             new Uint32Array([0, 2]),
             // The second triangle winds against the first.

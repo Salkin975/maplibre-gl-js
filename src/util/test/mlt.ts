@@ -3,8 +3,17 @@ import path from 'path';
 import {decodeTile, FeatureTable, GEOMETRY_TYPE, GpuVector} from '@maplibre/mlt';
 import {isPreTessellated, MLTVectorTileLayer} from '../../source/vector_tile_mlt.ts';
 
-/** A {@link GpuVector} over the arrays it is given, with a geometry type per feature. */
-class TestGpuVector extends GpuVector {
+/**
+ * A pre-tessellated geometry column over the arrays it is given, which stores only triangles, without
+ * ring topology. `encodeTile()` writes no pre-tessellated layers, so tests build this case by hand.
+ */
+export class TriangleOnlyGpuVector extends GpuVector {
+    /**
+     * @param geometryTypes - The geometry type of each feature.
+     * @param triangleOffsets - Where each feature's triangles start, counted in triangles, with one more entry for the end.
+     * @param indexBuffer - Three vertex indices per triangle.
+     * @param vertexBuffer - The x and y of each vertex, interleaved.
+     */
     constructor(
         private readonly geometryTypes: Uint32Array,
         triangleOffsets: Uint32Array,
@@ -28,30 +37,12 @@ class TestGpuVector extends GpuVector {
 }
 
 /**
- * Returns a pre-tessellated geometry column that stores only triangles, without ring topology.
- * `encodeTile()` writes no pre-tessellated layers, so tests build this case by hand.
- *
- * @param geometryTypes - The geometry type of each feature.
- * @param triangleOffsets - Where each feature's triangles start, counted in triangles, with one more entry for the end.
- * @param indexBuffer - Three vertex indices per triangle.
- * @param vertexBuffer - The x and y of each vertex, interleaved.
- */
-export function createTriangleOnlyGpuVector(
-    geometryTypes: Uint32Array,
-    triangleOffsets: Uint32Array,
-    indexBuffer: Uint32Array,
-    vertexBuffer: Int32Array
-): GpuVector {
-    return new TestGpuVector(geometryTypes, triangleOffsets, indexBuffer, vertexBuffer);
-}
-
-/**
  * Returns a pre-tessellated layer of two polygons that stores only triangles: a square (two
  * triangles, four vertices) and a triangle. No ring topology, so there is no outline and no
  * per-feature vertex count.
  */
 export function triangleOnlyLayer(): MLTVectorTileLayer {
-    const geometryVector = createTriangleOnlyGpuVector(
+    const geometryVector = new TriangleOnlyGpuVector(
         new Uint32Array([GEOMETRY_TYPE.POLYGON, GEOMETRY_TYPE.POLYGON]),
         new Uint32Array([0, 2, 3]),
         new Uint32Array([0, 1, 2, 0, 2, 3, 0, 1, 2]),
