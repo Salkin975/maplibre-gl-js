@@ -1,5 +1,6 @@
 import Point from '@mapbox/point-geometry';
 import {type FeatureTable, type LayerBlock, createRowView, decodeTile, GEOMETRY_TYPE, GeometryVector, GpuVector, scanLayerBlocks} from '@maplibre/mlt';
+import {triangleCrossProduct} from '../data/bucket/columnar/triangle_winding.ts';
 
 import type {VectorTileFeatureLike, VectorTileLayerLike, VectorTileLike} from '@maplibre/vt-pbf';
 import type {IndexedFeature} from '../data/bucket.ts';
@@ -232,19 +233,6 @@ function inferVertexBases(geometryVector: GpuVector): Uint32Array {
         bases[feature + 1] = bases[feature] + numVertices;
     }
     return bases;
-}
-
-/**
- * Returns the cross product of the edges from vertex `a` to `b` and from `a` to `c` of
- * `vertexBuffer`, a flat list of x and y. It is positive for a triangle that winds clockwise in tile
- * coordinates, whose y axis points down, as an MVT exterior ring does, and negative for one that winds
- * counter-clockwise.
- */
-export function triangleCrossProduct(vertexBuffer: Int32Array | Uint32Array, a: number, b: number, c: number): number {
-    const ax = vertexBuffer[a * 2], ay = vertexBuffer[a * 2 + 1];
-    const bx = vertexBuffer[b * 2], by = vertexBuffer[b * 2 + 1];
-    const cx = vertexBuffer[c * 2], cy = vertexBuffer[c * 2 + 1];
-    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
 }
 
 /**

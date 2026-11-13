@@ -5,7 +5,8 @@ import {EXTENT} from '../../extent.ts';
 import {MAX_COORDINATE, MIN_COORDINATE} from '../../load_geometry.ts';
 import {EARCUT_MAX_RINGS} from '../earcut_max_rings.ts';
 import {SegmentVector} from '../../segment.ts';
-import {tessellatedVertexBase, triangleCrossProduct} from '../../../source/vector_tile_mlt.ts';
+import {tessellatedVertexBase} from '../../../source/vector_tile_mlt.ts';
+import {triangleCrossProduct} from './triangle_winding.ts';
 import {fixWindingOrder} from '../../../render/subdivision.ts';
 import {fillLargeMeshArrays} from '../../../render/fill_large_mesh_arrays.ts';
 
