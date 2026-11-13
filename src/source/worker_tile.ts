@@ -20,7 +20,7 @@ import type {
     WorkerTileResult,
 } from './worker_source.ts';
 import type {PromoteIdSpecification} from '@maplibre/maplibre-gl-style-spec';
-import type {VectorTileLike} from '@maplibre/vt-pbf';
+import type {VectorTileLayerLike, VectorTileLike} from '@maplibre/vt-pbf';
 import type {SubdivisionGranularitySetting} from '../render/subdivision_granularity_settings.ts';
 export class WorkerTile {
     tileID: OverscaledTileID;
@@ -67,10 +67,17 @@ export class WorkerTile {
      * and dashes the buckets depend on.
      *
      * A columnar bucket is given the MLT layer whose columns it reads, and every other bucket a row
-     * list, also for an MLT layer, see {@link Bucket.isColumnar}. A layer that only a columnar bucket can
-     * draw gets no other bucket, see {@link holdsTrianglesOnly}. Once the buckets are complete, an MLT
-     * tile's decoded columns are released: the tile stays in the worker for `reloadTile()`, which
-     * decodes again what it reads.
+     * list, also for an MLT layer, see {@link Bucket.isColumnar}.
+     *
+     * A source layer that only a columnar bucket can draw, see {@link holdsTrianglesOnly}, gets no other
+     * bucket: every style layer over it that no columnar bucket draws is skipped, with one warning per
+     * layer. These are the layers whose filter cannot be planned over the columns, checked with
+     * {@link canPlanFilter} before their bucket is created, and every circle, heatmap and fill-extrusion
+     * layer. `populateColumnarLine()` skips a line layer over such a source layer as well, since its
+     * triangles hold no line to draw.
+     *
+     * Once the buckets are complete, an MLT tile's decoded columns are released: the tile stays in the
+     * worker for `reloadTile()`, which decodes again what it reads.
      */
     async parse(data: VectorTileLike, layerIndex: StyleLayerIndex, availableImages: string[], actor: IActor, subdivisionGranularity: SubdivisionGranularitySetting): Promise<WorkerTileResult> {
         this.data = data;
@@ -107,14 +114,7 @@ export class WorkerTile {
 
             const sourceLayerIndex = sourceLayerCoder.encode(sourceLayerId);
             const mltLayer = isMLTVectorTileLayer(sourceLayer) ? sourceLayer : undefined;
-            const features = [];
-            if (!mltLayer) {
-                for (let index = 0; index < sourceLayer.length; index++) {
-                    const feature = sourceLayer.feature(index);
-                    const id = featureIndex.getId(feature, sourceLayerId);
-                    features.push({feature, id, index, sourceLayerIndex});
-                }
-            }
+            const features = mltLayer ? [] : indexFeatures(sourceLayer, sourceLayerId, sourceLayerIndex, featureIndex);
             let mltRows: IndexedFeature[] | undefined;
             const trianglesOnly = mltLayer !== undefined && holdsTrianglesOnly(mltLayer);
 
@@ -235,15 +235,24 @@ export class WorkerTile {
 }
 
 /**
+ * Returns the row list a row-based bucket of `sourceLayer`, a layer without a feature table, is
+ * populated from.
+ */
+function indexFeatures(sourceLayer: VectorTileLayerLike, sourceLayerId: string, sourceLayerIndex: number, featureIndex: FeatureIndex): IndexedFeature[] {
+    const features: IndexedFeature[] = [];
+    for (let index = 0; index < sourceLayer.length; index++) {
+        const feature = sourceLayer.feature(index);
+        const id = featureIndex.getId(feature, sourceLayerId);
+        features.push({feature, id, index, sourceLayerIndex});
+    }
+    return features;
+}
+
+/**
  * Tells whether `mltLayer` is pre-tessellated and stores its triangles without rings, so that only a
- * columnar bucket can draw it.
- *
- * The row view of such a layer has no rings to give, only the tile's triangles, each as a ring of its
- * own: a line layer drawn from the rows outlines every triangle, and a fill layer every triangle's
- * edges. `parse()` therefore skips, with one warning per layer, every style layer over it that no
- * columnar bucket draws: a layer whose filter cannot be planned over the columns, checked with
- * {@link canPlanFilter} before its bucket is created, and every circle, heatmap and fill-extrusion layer. A line layer over it is skipped on the columnar path
- * as well, since the triangles hold no line to draw, see `populateColumnarLine()`.
+ * columnar bucket can draw it. The row view of such a layer has no rings to give, only the tile's
+ * triangles, each as a ring of its own: a line layer drawn from the rows outlines every triangle, and
+ * a fill layer every triangle's edges.
  */
 function holdsTrianglesOnly(mltLayer: MLTVectorTileLayer): boolean {
     return storesTrianglesOnly(mltLayer.featureTable.geometryVector);
