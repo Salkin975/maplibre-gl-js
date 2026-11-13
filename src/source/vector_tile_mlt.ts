@@ -78,8 +78,8 @@ class MLTVectorTileFeature implements VectorTileFeatureLike {
     loadGeometry(): Point[][] {
         const geometryVector = this.layer.featureTable.geometryVector;
         if (!geometryVector) return [];
-        if (isPreTessellated(geometryVector) && !hasRingTopology(geometryVector)) {
-            return trianglesAsRings(geometryVector, this.index);
+        if (storesTrianglesOnly(geometryVector)) {
+            return trianglesAsRings(geometryVector as GpuVector, this.index);
         }
         if (geometryVector instanceof GeometryVector && geometryVector.vertexOffsets && geometryVector.mortonSettings) {
             const rings = geometryVector.getGeometry(this.index);
@@ -184,6 +184,14 @@ export function isPreTessellated(geometryVector: GeometryVector | GpuVector | nu
  */
 export function hasRingTopology(geometryVector: GpuVector): boolean {
     return !!geometryVector.topologyVector?.ringOffsets;
+}
+
+/**
+ * Tells whether a layer is pre-tessellated and stores only its polygons' triangles, without their
+ * rings, see {@link isPreTessellated} and {@link hasRingTopology}.
+ */
+export function storesTrianglesOnly(geometryVector: GeometryVector | GpuVector | null): boolean {
+    return isPreTessellated(geometryVector) && !hasRingTopology(geometryVector);
 }
 
 /** Caches {@link inferVertexBases} per layer, since every feature's base depends on all features before it. */

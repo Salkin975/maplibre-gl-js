@@ -8,7 +8,7 @@ import {EvaluationParameters} from '../style/evaluation_parameters.ts';
 import {OverscaledTileID} from '../tile/tile_id.ts';
 import {type GetDashesResponse, MessageType, type GetImagesResponse} from '../util/actor_messages.ts';
 import {filterFeatureTable} from '@maplibre/mlt';
-import {hasRingTopology, isMLTVectorTileLayer, isPreTessellated, MLTVectorTile, type MLTVectorTileLayer} from './vector_tile_mlt.ts';
+import {isMLTVectorTileLayer, MLTVectorTile, storesTrianglesOnly, type MLTVectorTileLayer} from './vector_tile_mlt.ts';
 
 import type {Bucket, IndexedFeature, PopulateParameters} from '../data/bucket.ts';
 import type {IActor} from '../util/actor.ts';
@@ -246,8 +246,7 @@ export class WorkerTile {
  * as well, since the triangles hold no line to draw, see `populateColumnarLine()`.
  */
 function holdsTrianglesOnly(mltLayer: MLTVectorTileLayer): boolean {
-    const geometryVector = mltLayer.featureTable.geometryVector;
-    return isPreTessellated(geometryVector) && !hasRingTopology(geometryVector);
+    return storesTrianglesOnly(mltLayer.featureTable.geometryVector);
 }
 
 /**
