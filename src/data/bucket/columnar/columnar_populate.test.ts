@@ -54,6 +54,12 @@ describe('selectColumnarFeatures', () => {
         expect(indices(selectColumnarFeatures(decodeMixedLayer(), classIsA, 5))).toEqual([0, 1, 3]);
     });
 
+    test('combines a geometry type with a property comparison', () => {
+        const filter: FilterSpecification = ['all', ['==', '$type', 'Polygon'], classIsA];
+
+        expect(indices(selectColumnarFeatures(decodeMixedLayer(), filter, 5))).toEqual([3]);
+    });
+
     test('selects every feature when the layer has no filter', () => {
         expect(indices(selectColumnarFeatures(decodeMixedLayer(), undefined, 5))).toEqual([0, 1, 2, 3]);
     });

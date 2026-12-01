@@ -1,4 +1,4 @@
-import {filterFeatureTable, isColumnarBucketSupported} from '@maplibre/mlt';
+import {filterColumns, filterPropertyNames, isColumnarBucketSupported, layerColumns} from '@maplibre/mlt';
 import {loadGeometry} from '../../load_geometry.ts';
 import {warnOnce} from '../../../util/util.ts';
 
@@ -31,12 +31,16 @@ export function isRowFeatureList(features: IndexedFeature[] | MLTVectorTileLayer
 /**
  * Applies the layer filter to `featureTable`'s columns and returns the selected feature indices.
  *
+ * The filter runs on the column contract of `@maplibre/mlt` (`filterColumns`), built from the already
+ * decoded table: only the properties the filter reads, and the geometry only if something reads it.
+ *
  * Throws if the filter cannot be planned over the columns. A bucket is columnar only when its
  * constructor found the filter plannable with {@link isColumnarBucket}, so a throw here means
  * the two disagree.
  */
 export function selectColumnarFeatures(featureTable: FeatureTable, filter: FilterSpecification | undefined, zoom: number): SelectionVector {
-    const selection = filterFeatureTable(featureTable, filter, zoom);
+    const properties = filterPropertyNames(filter, zoom);
+    const selection = properties && filterColumns(layerColumns(featureTable, {properties, stringCodes: true}, {lazyGeometry: true}), filter, zoom);
     if (!selection) {
         throw new Error('Columnar bucket filter could not be planned. isColumnarBucket() should have caught this earlier.');
     }
