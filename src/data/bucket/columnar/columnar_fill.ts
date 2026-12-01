@@ -15,11 +15,8 @@ import type {FillBucket} from '../fill_bucket.ts';
 import type {FillMeshTarget} from './columnar_mesh_arrays.ts';
 
 /**
- * The geometry column of an MLT tile whose polygons a fill bucket writes straight from the column's
- * vertex buffer, and the factor that scales the tile's extent to the internal one.
- *
- * Neither a `GpuVector` nor a `GeometryVector` is a class `web_worker_transfer` knows how to send, so
- * a bucket must have let go of this before it is structure-cloned to the main thread.
+ * The geometry column a fill bucket writes polygons from, and the scale to the internal extent. A bucket
+ * has to drop it before it is sent to the main thread, which cannot receive it.
  */
 export type TileFillGeometry = {
     geometryVector: GpuVector | GeometryVector;
@@ -27,19 +24,12 @@ export type TileFillGeometry = {
 };
 
 /**
- * Populates a fill bucket from an MLT layer: the layer filter selects the features on the feature
- * table's columns, and polygons are written straight from the table's vertex buffer. A
- * pre-tessellated tile's triangles come from the tile's own mesh, and any other tile's polygons are
- * triangulated by earcut on the buffer, without making a point of each vertex.
+ * Populates a fill bucket from an MLT layer: the features are selected on the columns and polygons are
+ * written from the vertex buffer, from the tile's mesh when it is pre-tessellated, otherwise through
+ * earcut. A tile that needs subdivision, and a line or point, go through the bucket's rings.
  *
- * A tile that `subdividePolygon()` would change - on the globe, or at the edge of the world - is
- * triangulated by the bucket from its rings, a pre-tessellated tile included, whose mesh is not
- * subdivided and is then not used; so is a line or point, which a fill layer fills as the area it
- * encloses. Sorting, pattern handling and indexing are the bucket's `addBucketFeatures()`, the same
- * as for row features.
- *
- * `bucket.tileGeometry` is set while features are written. A bucket that waits for its patterns
- * keeps it until `addFeatures()` has written them.
+ * `bucket.tileGeometry` is set while features are written, and until `addFeatures()` when the bucket
+ * waits for its patterns.
  */
 export function populateColumnarFill(bucket: FillBucket, sourceLayer: MLTVectorTileLayer, options: PopulateParameters, canonical: CanonicalTileID): void {
     const {featureTable} = sourceLayer;
@@ -72,26 +62,19 @@ export function populateColumnarFill(bucket: FillBucket, sourceLayer: MLTVectorT
     if (!bucket.hasDependencies) bucket.tileGeometry = undefined;
 }
 
-/**
- * Writes the triangles and outline of polygon `index` straight from the tile's geometry into
- * `target`. The feature's own `geometry` is then only the bounding boxes `FeatureIndex` needs, see
- * {@link populateColumnarFill}.
- */
+/** Writes the triangles and outline of polygon `index` from the tile's geometry into `target`. */
 export function writeFillFromTile(target: FillMeshTarget, tileGeometry: TileFillGeometry, index: number): void {
     const {geometryVector, scale} = tileGeometry;
     if (isPreTessellated(geometryVector)) writeTessellatedFill(target, geometryVector, index, scale);
     else writeEarcutFill(target, geometryVector, index, scale);
 }
 
-/** Whether a feature is a polygon, the only geometry a fill bucket writes straight from the tile. */
+/** Whether a feature is a polygon. */
 export function isPolygon(feature: {type: VectorTileFeatureLike['type']}): boolean {
     return VectorTileFeature.types[feature.type] === 'Polygon';
 }
 
-/**
- * The geometry a feature is indexed with for `queryRenderedFeatures`: its bounding boxes when the
- * bucket writes it straight from the tile's geometry, else its rings.
- */
+/** The geometry a feature is indexed with: its bounding boxes when written from the tile's geometry, else its rings. */
 function indexedGeometry(tileGeometry: TileFillGeometry | undefined, feature: VectorTileFeatureLike, index: number): Point[][] {
     if (!tileGeometry || !isPolygon(feature)) return loadGeometryOrEmpty(feature);
 

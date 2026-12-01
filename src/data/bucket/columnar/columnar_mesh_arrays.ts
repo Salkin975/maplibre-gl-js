@@ -28,11 +28,10 @@ export type FillMeshTarget = {
 
 /** A fill polygon's triangles and outline edges, in the shape `fillLargeMeshArrays()` consumes. */
 type FillMesh = {
-    /** Flattened vertex positions (xyxyxy…), already scaled to the internal `EXTENT`. */
+    /** x and y of each vertex, scaled to the internal `EXTENT`. */
     flattenedVertices: number[];
-    /** Triangle indices into `flattenedVertices`' vertex pairs. */
     triangleIndices: number[];
-    /** One index list per ring, for the polygon's outline. */
+    /** One list of outline edges per ring. */
     lineIndexLists: number[][];
 };
 
@@ -43,9 +42,9 @@ type OutlineEdges = {
 
 /** The rings of a polygon feature, scaled the way `loadGeometry()` scales them. */
 type ScaledRings = {
-    /** Flattened vertex positions (xyxyxy…) of all rings, each ring closed by repeating its first vertex. */
+    /** x and y of each vertex of all rings, each ring closed by repeating its first vertex. */
     coordinates: number[];
-    /** The vertex each ring begins at, followed by the number of vertices. */
+    /** The first vertex of each ring, followed by the number of vertices. */
     ringStarts: number[];
 };
 
@@ -54,11 +53,7 @@ export function extentScale(extent: number): number {
     return EXTENT / extent;
 }
 
-/**
- * Writes an outline edge between each pair of neighbouring vertices of the ring `[start, end)` to
- * `edges`, and one from the last vertex back to the first when `closeRing` is set, for a ring that
- * does not repeat its first vertex at the end.
- */
+/** Writes the outline edges of the ring `[start, end)`, with one back to the first vertex when `closeRing` is set. */
 function appendRingOutline(edges: OutlineEdges, start: number, end: number, closeRing: boolean): void {
     for (let vertex = start + 1; vertex < end; vertex++) edges.emplaceBack(vertex - 1, vertex);
     if (closeRing) edges.emplaceBack(end - 1, start);
@@ -75,11 +70,8 @@ function scaleCoordinate(value: number, scale: number): number {
 }
 
 /**
- * Appends the vertices `[start, end)` of `vertexBuffer`, a flat list of x and y, to `layoutVertexArray`
- * scaled by `scale`, with the same result as {@link scaleCoordinate} for each coordinate.
- *
- * An integer scale, which is what every layer whose extent divides `EXTENT` has, keeps whole numbers
- * whole, so the rounding is left out and the clamp is two comparisons.
+ * Appends the vertices `[start, end)` of `vertexBuffer` to `layoutVertexArray`, each coordinate as
+ * {@link scaleCoordinate} scales it. An integer scale skips the rounding.
  */
 function appendScaledVertices(layoutVertexArray: FillLayoutArray, vertexBuffer: Int32Array | Uint32Array, start: number, end: number, scale: number): void {
     if (!Number.isInteger(scale)) {
@@ -99,11 +91,8 @@ function appendScaledVertices(layoutVertexArray: FillLayoutArray, vertexBuffer: 
 }
 
 /**
- * Where a feature of a pre-tessellated layer lies in the layer's buffers.
- *
- * A feature's vertices are its rings in order, each without the point that closes it, and its triangle
- * indices count from the feature's first vertex. A layer without ring topology stores no rings, so its
- * ring range is empty and its vertex count is read off the highest index its triangles use.
+ * Where a feature of a pre-tessellated layer lies in the layer's buffers. Its triangle indices count from
+ * `vertexBase`. A layer without ring topology has an empty ring range.
  */
 type TessellatedFeature = {
     /** The feature's first vertex in `vertexBuffer`. */
@@ -137,13 +126,8 @@ function locateTessellatedFeature(geometryVector: GpuVector, index: number): Tes
 }
 
 /**
- * Builds one feature's pre-tessellated mesh from a `GpuVector`, in the shape `fillLargeMeshArrays()`
- * consumes: the feature's vertices scaled to the internal `EXTENT`, its triangles, and an outline edge
- * between each pair of neighbouring vertices of a ring.
- *
- * The tile guarantees no particular triangle orientation, so the triangles go through the same
- * `fixWindingOrder()` that an earcut-tessellated feature does. A layer without ring topology yields an
- * empty `lineIndexLists`, since its triangles are all it stores of a polygon's shape.
+ * Builds the mesh of feature `index` of a pre-tessellated layer, with its triangles in the winding
+ * `fixWindingOrder()` gives them. A layer without ring topology yields no outline.
  */
 export function buildTessellatedFillMesh(geometryVector: GpuVector, index: number, scale: number): FillMesh {
     const {indexBuffer, vertexBuffer, topologyVector} = geometryVector;
@@ -195,16 +179,9 @@ function endRingOf(topology: Topology | undefined, index: number): number {
 }
 
 /**
- * Writes one feature of a pre-tessellated layer straight into the arrays of a fill bucket.
- *
- * The result draws the same triangles and the same outline as {@link buildTessellatedFillMesh} followed by
- * `fillLargeMeshArrays()`, without building the mesh in between. Triangles are written counter-clockwise,
- * as `fixWindingOrder()` makes them; the winding is read off the tile's own coordinates, because scaling by
- * a positive factor keeps it.
- *
- * A feature with more vertices than one segment holds goes through {@link buildTessellatedFillMesh} and
- * `fillLargeMeshArrays()`, which split it over several segments. A layer without ring topology gets no
- * outline, but its vertex and segment bookkeeping is kept in step with the outline segments all the same.
+ * Writes feature `index` of a pre-tessellated layer into the arrays of a fill bucket, drawing what
+ * {@link buildTessellatedFillMesh} and `fillLargeMeshArrays()` draw. A feature too large for one segment
+ * goes through those two.
  */
 export function writeTessellatedFill(target: FillMeshTarget, geometryVector: GpuVector, index: number, scale: number): void {
     const {indexBuffer, vertexBuffer, topologyVector} = geometryVector;
@@ -243,12 +220,8 @@ export function writeTessellatedFill(target: FillMeshTarget, geometryVector: Gpu
 }
 
 /**
- * Makes room in the arrays of a fill bucket for `features` of a pre-tessellated layer, so that writing
- * them does not grow the arrays step by step.
- *
- * The triangle count comes from the layer's triangle offsets and the vertex and outline-edge counts from
- * its ring offsets, so no pass over the geometry is needed. A layer without ring topology only gets its
- * triangle index array sized, since its vertex count is not stored.
+ * Reserves room in the arrays of a fill bucket for `features` of a pre-tessellated layer, counted from
+ * the triangle and ring offsets. Without ring topology only the triangle indices are reserved.
  */
 export function reserveTessellatedFill(target: FillMeshTarget, geometryVector: GpuVector, features: ReadonlyArray<{index: number}>): void {
     const {triangleOffsets, topologyVector} = geometryVector;
@@ -267,11 +240,8 @@ export function reserveTessellatedFill(target: FillMeshTarget, geometryVector: G
 }
 
 /**
- * Makes room in the arrays of a fill bucket for the polygons `features` of `geometryVector`, which
- * {@link writeEarcutFill} writes, so that writing them does not grow the arrays step by step.
- *
- * The counts come from the ring offsets: every ring is written closed, so with one vertex more, and has
- * one outline edge per stored vertex. Earcut makes about one triangle per vertex, which is the estimate.
+ * Reserves room in the arrays of a fill bucket for the polygons `features` that {@link writeEarcutFill}
+ * writes, counted from the ring offsets, with one triangle per vertex as the estimate.
  */
 export function reserveEarcutFill(target: FillMeshTarget, geometryVector: GeometryVector, features: ReadonlyArray<{index: number}>): void {
     const {topologyVector} = geometryVector;
@@ -290,21 +260,14 @@ export function reserveEarcutFill(target: FillMeshTarget, geometryVector: Geomet
 }
 
 /**
- * Tells whether `subdividePolygon()` changes the polygons of tile `canonical`: it subdivides them at a
- * granularity of 2 or more, which the globe uses at every zoom, and it extends the polygons of a tile on
- * the north or south edge of the world to the poles, in every projection. Neither write straight from
- * the tile does either, so such a tile is triangulated by `FillBucket`.
+ * Whether `subdividePolygon()` changes the polygons of tile `canonical`: at a granularity of 2 or more,
+ * and on the north or south edge of the world, which it extends to the poles.
  */
 export function needsSubdivision(canonical: CanonicalTileID, granularity: number): boolean {
     return granularity >= 2 || canonical.y === 0 || canonical.y === (1 << canonical.z) - 1;
 }
 
-/**
- * Tells whether {@link writeEarcutFill} can write the polygons of `geometryVector` in tile `canonical`.
- *
- * It can when the vertices are stored as x and y pairs with ring offsets, and `subdividePolygon()` would
- * leave the polygons as they are ({@link needsSubdivision}).
- */
+/** Whether {@link writeEarcutFill} can write the polygons of `geometryVector`: x and y pairs with ring offsets, no subdivision. */
 export function canWriteEarcutFill(geometryVector: GeometryVector, canonical: CanonicalTileID, granularity: number): boolean {
     const {partOffsets, ringOffsets} = geometryVector.topologyVector;
     const isMortonEncoded = !!geometryVector.vertexOffsets && !!geometryVector.mortonSettings;
@@ -312,13 +275,8 @@ export function canWriteEarcutFill(geometryVector: GeometryVector, canonical: Ca
 }
 
 /**
- * Triangulates polygon feature `index` of `geometryVector` with earcut and writes it straight into the
- * arrays of a fill bucket, without making a point of each vertex.
- *
- * The rings are grouped into polygons as `classifyRings()` groups them, and each polygon gets the
- * triangles and outline `FillBucket.addFeature()` gives it when there is no subdivision, counter-clockwise
- * as `fixWindingOrder()` makes them. A vertex that repeats a position, like the one that closes a ring, is
- * written again rather than shared, which draws the same.
+ * Triangulates polygon feature `index` with earcut and writes it into the arrays of a fill bucket, with the
+ * triangles and outline `FillBucket.addFeature()` gives it without subdivision.
  */
 export function writeEarcutFill(target: FillMeshTarget, geometryVector: GeometryVector, index: number, scale: number): void {
     const rings = readScaledRings(geometryVector, index, scale);
@@ -327,10 +285,7 @@ export function writeEarcutFill(target: FillMeshTarget, geometryVector: Geometry
     }
 }
 
-/**
- * Reads the rings of polygon feature `index` from the vertex buffer, scaled and clamped like
- * `loadGeometry()` does it, with its warning when a coordinate lies outside the range.
- */
+/** Reads the rings of polygon feature `index`, scaled and clamped as `loadGeometry()` does. */
 function readScaledRings(geometryVector: GeometryVector, index: number, scale: number): ScaledRings {
     const {vertexBuffer, vertexOffsets, topologyVector} = geometryVector;
     const ringOffsets = topologyVector.ringOffsets;
@@ -406,11 +361,7 @@ function signedArea(coordinates: number[], start: number, end: number): number {
     return sum;
 }
 
-/**
- * Triangulates the rings `polygon` lists, the first being the outer ring, and lists their outline edges.
- * A polygon of all the feature's rings in order, the common case, is triangulated on the feature's
- * coordinates as they are; any other gets a copy of its own rings.
- */
+/** Triangulates the rings `polygon` lists, the first being the outer ring, and lists their outline edges. */
 function buildEarcutMesh({coordinates, ringStarts}: ScaledRings, polygon: number[]): FillMesh {
     const allRings = polygon.length === ringStarts.length - 1 && polygon.every((ring, i) => ring === i);
     const flattenedVertices: number[] = allRings ? coordinates : [];
@@ -433,10 +384,8 @@ function buildEarcutMesh({coordinates, ringStarts}: ScaledRings, polygon: number
 }
 
 /**
- * The bounding box of the vertices `[start, end)` of `vertexBuffer`, read through `vertexOffsets` when
- * the layer stores its vertices in a dictionary, as a two-point "ring" of its min and max corners - what
- * `FeatureIndex.insert()` reads from a ring, without making a point of each vertex. Only the two corners
- * are scaled, since {@link scaleCoordinate} keeps the order of coordinates; no vertices give no corners.
+ * The bounding box of the vertices `[start, end)` as a ring of its two corners, which is all
+ * `FeatureIndex.insert()` reads from a ring. No vertices give an empty ring.
  */
 function buildBoundingBox(vertexBuffer: Int32Array | Uint32Array, vertexOffsets: Uint32Array | undefined, start: number, end: number, scale: number): Point[] {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -467,11 +416,7 @@ export function buildRingBoundingBoxes(geometryVector: GeometryVector, index: nu
     return boxes;
 }
 
-/**
- * The {@link buildBoundingBox} of all vertices of feature `index` of a pre-tessellated layer, as its
- * single ring - all `FeatureIndex.insert()` needs for pre-tessellated tiles, whose rings are otherwise
- * never decoded. A feature without vertices has no ring.
- */
+/** The {@link buildBoundingBox} of all vertices of feature `index` of a pre-tessellated layer, as its only ring. */
 export function buildTessellatedBoundingBox(geometryVector: GpuVector, index: number, scale: number): Point[][] {
     const {vertexBase, numVertices} = locateTessellatedFeature(geometryVector, index);
     const box = buildBoundingBox(geometryVector.vertexBuffer, undefined, vertexBase, vertexBase + numVertices, scale);

@@ -12,22 +12,12 @@ import type {PopulateParameters} from '../../bucket.ts';
 import type {LineBucket} from '../line_bucket.ts';
 import type {MLTVectorTileLayer} from '../../../source/vector_tile_mlt.ts';
 
-/**
- * The LineString and Polygon features of each geometry vector, the features a line layer can draw.
- * Every line layer of a source layer draws from the same ones, and finding them is a scan over all
- * features of the table. A table that has released its columns decodes them into a new geometry
- * vector, whose features are then found anew.
- */
+/** The LineString and Polygon features of each geometry vector, shared by the line layers of a source layer. */
 const lineGeometrySelections = new WeakMap<FeatureTable['geometryVector'], SelectionVector>();
 
 /**
- * Populates a line bucket from an MLT layer: the layer filter selects the features on the feature
- * table's columns, and writing them is the bucket's `addBucketFeatures()`, the same as for row
- * features.
- *
- * Only the LineString and Polygon features a layer's filter selects are ever materialized. Lines have
- * no pre-tessellated form - how many vertices a line yields depends on its joins, caps and
- * subdivision - so only the selection is columnar.
+ * Populates a line bucket from an MLT layer: the LineString and Polygon features the filter selects are
+ * selected on the columns and written by the bucket's `addBucketFeatures()`.
  */
 export function populateColumnarLine(bucket: LineBucket, sourceLayer: MLTVectorTileLayer, options: PopulateParameters, canonical: CanonicalTileID): void {
     const {featureTable} = sourceLayer;
@@ -52,10 +42,7 @@ export function populateColumnarLine(bucket: LineBucket, sourceLayer: MLTVectorT
     bucket.addBucketFeatures(bucketFeatures, index => sourceFeatures[index], options, canonical);
 }
 
-/**
- * Returns the features of `featureTable` that `filter` selects and that are a LineString or a Polygon.
- * A pre-tessellated table holds polygons only, so its filter selection is already the answer.
- */
+/** The features of `featureTable` that `filter` selects and that are a LineString or a Polygon. */
 function selectLineFeatures(featureTable: FeatureTable, filter: FilterSpecification | undefined, zoom: number): SelectionVector {
     const filterSelection = selectColumnarFeatures(featureTable, filter, zoom);
     const geometryVector = featureTable.geometryVector;

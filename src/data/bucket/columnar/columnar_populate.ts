@@ -14,19 +14,15 @@ import type {TypedStyleLayer} from '../../../style/style_layer/typed_style_layer
 import type {FeatureIndex} from '../../feature_index.ts';
 import type {MLTVectorTileLayer} from '../../../source/vector_tile_mlt.ts';
 
-/** Resolves one feature's rendered geometry. The default, `loadGeometryOrEmpty`, is a full ring decode. */
+/** Resolves the geometry of one feature. */
 type GeometryResolver = (feature: VectorTileFeatureLike, index: number) => Point[][];
 
-/**
- * Whether a bucket created with `parameters` populates from the columns of an MLT layer, see
- * `Bucket.isColumnar`: the layer is `'mlt'` and the filter of the bucket's first style layer can
- * be planned over the columns at the bucket's zoom.
- */
+/** Whether a bucket populates from the columns, see `Bucket.isColumnar`. */
 export function isColumnarBucket({encoding, layers, zoom}: BucketParameters<TypedStyleLayer>): boolean {
     return isColumnarFilterSupported(encoding, layers[0].filter, zoom, layers[0].id);
 }
 
-/** Distinguishes `populate()`'s row-based `IndexedFeature[]` input from its columnar `MLTVectorTileLayer` input. */
+/** Whether `populate()` was given rows rather than an MLT layer. */
 export function isRowFeatureList(features: IndexedFeature[] | MLTVectorTileLayer): features is IndexedFeature[] {
     return Array.isArray(features);
 }
@@ -44,7 +40,7 @@ export function selectColumnarFeatures(featureTable: FeatureTable, filter: Filte
     return runFilterPlan(plan, columnFilter(columns));
 }
 
-/** Degrades to an empty geometry and warns instead of aborting the whole tile over one bad feature. */
+/** The geometry of `feature`, or none with a warning when it cannot be decoded. */
 export function loadGeometryOrEmpty(feature: VectorTileFeatureLike): Point[][] {
     try {
         return loadGeometry(feature);
@@ -55,15 +51,8 @@ export function loadGeometryOrEmpty(feature: VectorTileFeatureLike): Point[][] {
 }
 
 /**
- * Materializes every feature `selection` selects out of `sourceLayer` into a `BucketFeature`, with its
- * `sortKey` evaluated when one is given. A feature's id is the one `featureIndex` resolves, which honours
- * the source's `promoteId`, so that feature state finds the feature.
- *
- * `resolveGeometry` defaults to a full ring decode; pass a cheaper resolver (e.g. a bounding box) when
- * the bucket's write step never reads the geometry back.
- *
- * When `features` is given, the source feature of every materialized row is stored in it under the row's
- * index, so that the bucket can hand the same object to the spatial index instead of reading it again.
+ * Materializes the features `selection` selects into `BucketFeature`s, with the id `featureIndex`
+ * resolves and the sort key when one is given. `features` receives each source feature under its index.
  */
 export function materializeSelectedFeatures(
     sourceLayer: MLTVectorTileLayer,
@@ -72,7 +61,7 @@ export function materializeSelectedFeatures(
     featureIndex: FeatureIndex,
     options: {
         resolveGeometry?: GeometryResolver;
-        /** Gives each feature a `dashes` object, which the line bucket's dash handling assumes is present. */
+        /** Gives each feature a `dashes` object, as the line bucket expects. */
         hasDashes?: boolean;
         sortKey?: (bucketFeature: BucketFeature) => number | undefined;
         features?: VectorTileFeatureLike[];

@@ -7,13 +7,8 @@ import type {SymbolBucket} from '../symbol_bucket.ts';
 import type {MLTVectorTileLayer} from '../../../source/vector_tile_mlt.ts';
 
 /**
- * Populates a symbol bucket from an MLT layer by selecting its features on the feature table's
- * columns.
- *
- * Only the selection is columnar: every selected feature goes through the bucket's
- * `addSymbolFeature()` and `finishSymbolFeatures()`, so text and icon are resolved, glyphs and images
- * requested, lines merged and features sorted by the same code as for row features. Symbols are not
- * entered into the `FeatureIndex`; `queryRenderedFeatures` reaches them by re-reading the raw tile.
+ * Populates a symbol bucket from an MLT layer: the features are selected on the columns and written by
+ * the bucket's `addSymbolFeature()` and `finishSymbolFeatures()`.
  */
 export function populateColumnarSymbol(bucket: SymbolBucket, sourceLayer: MLTVectorTileLayer, options: PopulateParameters, canonical: CanonicalTileID): void {
     const layer = bucket.layers[0];
