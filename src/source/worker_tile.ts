@@ -7,7 +7,7 @@ import {GlyphAtlas} from '../render/glyph_atlas.ts';
 import {EvaluationParameters} from '../style/evaluation_parameters.ts';
 import {OverscaledTileID} from '../tile/tile_id.ts';
 import {type GetDashesResponse, MessageType, type GetImagesResponse} from '../util/actor_messages.ts';
-import {filterFeatureTable} from '@maplibre/mlt';
+import {planColumnFilter} from '../data/bucket/columnar/filter/filter_plan.ts';
 import {isMLTVectorTileLayer, MLTVectorTile, storesTrianglesOnly, type MLTVectorTileLayer} from './vector_tile_mlt.ts';
 
 import type {Bucket, IndexedFeature, PopulateParameters} from '../data/bucket.ts';
@@ -127,7 +127,7 @@ export class WorkerTile {
                 if (layer.isHidden(this.zoom, true)) continue;
                 recalculateLayers(family, this.zoom, availableImages);
 
-                const bucket = trianglesOnly && !canPlanFilter(mltLayer, layer, this.zoom) ? undefined : layer.createBucket({
+                const bucket = trianglesOnly && !canPlanFilter(layer, this.zoom) ? undefined : layer.createBucket({
                     encoding: mltLayer ? 'mlt' : 'mvt',
                     index: featureIndex.bucketLayerIDs.length,
                     layers: family,
@@ -259,12 +259,11 @@ function holdsTrianglesOnly(mltLayer: MLTVectorTileLayer): boolean {
 }
 
 /**
- * Tells whether the filter of `layer` can be planned over the columns of `mltLayer` at `zoom`. Unlike
- * the bucket constructor's check, it logs no warning when the filter cannot be planned. When it can,
- * the filter is run over the columns once.
+ * Tells whether the filter of `layer` can be planned over the columns at `zoom`. Unlike the bucket
+ * constructor's check, it logs no warning when the filter cannot be planned.
  */
-function canPlanFilter(mltLayer: MLTVectorTileLayer, layer: StyleLayer, zoom: number): boolean {
-    return filterFeatureTable(mltLayer.featureTable, layer.filter, zoom) !== undefined;
+function canPlanFilter(layer: StyleLayer, zoom: number): boolean {
+    return planColumnFilter(layer.filter, zoom) !== undefined;
 }
 
 function recalculateLayers(layers: readonly StyleLayer[], zoom: number, availableImages: string[]) {

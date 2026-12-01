@@ -1,4 +1,7 @@
-import {filterColumns, filterPropertyNames, isColumnarBucketSupported, layerColumns} from '@maplibre/mlt';
+import {columnFilter, layerColumns} from '@maplibre/mlt';
+import {planColumnFilter, planPropertyNames} from './filter/filter_plan.ts';
+import {isColumnarFilterSupported} from './filter/filter_support.ts';
+import {runFilterPlan} from './filter/run_filter_plan.ts';
 import {loadGeometry} from '../../load_geometry.ts';
 import {warnOnce} from '../../../util/util.ts';
 
@@ -20,7 +23,7 @@ type GeometryResolver = (feature: VectorTileFeatureLike, index: number) => Point
  * be planned over the columns at the bucket's zoom.
  */
 export function isColumnarBucket({encoding, layers, zoom}: BucketParameters<TypedStyleLayer>): boolean {
-    return isColumnarBucketSupported(encoding, layers[0].filter, zoom, layers[0].id);
+    return isColumnarFilterSupported(encoding, layers[0].filter, zoom, layers[0].id);
 }
 
 /** Distinguishes `populate()`'s row-based `IndexedFeature[]` input from its columnar `MLTVectorTileLayer` input. */
@@ -29,22 +32,16 @@ export function isRowFeatureList(features: IndexedFeature[] | MLTVectorTileLayer
 }
 
 /**
- * Applies the layer filter to `featureTable`'s columns and returns the selected feature indices.
- *
- * The filter runs on the column contract of `@maplibre/mlt` (`filterColumns`), built from the already
- * decoded table: only the properties the filter reads, and the geometry only if something reads it.
- *
- * Throws if the filter cannot be planned over the columns. A bucket is columnar only when its
- * constructor found the filter plannable with {@link isColumnarBucket}, so a throw here means
- * the two disagree.
+ * The features of `featureTable` that `filter` selects, read from the columns of the properties the
+ * filter reads. Throws if the filter cannot be planned, which {@link isColumnarBucket} rules out.
  */
 export function selectColumnarFeatures(featureTable: FeatureTable, filter: FilterSpecification | undefined, zoom: number): SelectionVector {
-    const properties = filterPropertyNames(filter, zoom);
-    const selection = properties && filterColumns(layerColumns(featureTable, {properties, stringCodes: true}, {lazyGeometry: true}), filter, zoom);
-    if (!selection) {
+    const plan = planColumnFilter(filter, zoom);
+    if (!plan) {
         throw new Error('Columnar bucket filter could not be planned. isColumnarBucket() should have caught this earlier.');
     }
-    return selection;
+    const columns = layerColumns(featureTable, {properties: planPropertyNames(plan), stringCodes: true}, {lazyGeometry: true});
+    return runFilterPlan(plan, columnFilter(columns));
 }
 
 /** Degrades to an empty geometry and warns instead of aborting the whole tile over one bad feature. */
