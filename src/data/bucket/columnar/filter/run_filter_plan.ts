@@ -1,4 +1,4 @@
-import {complementSelection, unionSelectionVectors} from '@maplibre/mlt';
+import {complementSelection, unionSelectionVectors} from '../selection_vector_utils.ts';
 
 import type {ColumnFilter, ColumnTarget, SelectionVector} from '@maplibre/mlt';
 import type {FilterPlan, FilterPlanLeaf} from './filter_plan.ts';
