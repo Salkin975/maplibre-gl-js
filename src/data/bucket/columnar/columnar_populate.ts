@@ -1,4 +1,5 @@
-import {columnFilter, layerColumns} from '@maplibre/mlt';
+import {layerColumns} from '@maplibre/mlt';
+import {columnFilter} from './filter/column_filter.ts';
 import {planColumnFilter, planPropertyNames} from './filter/filter_plan.ts';
 import {isColumnarFilterSupported} from './filter/filter_support.ts';
 import {runFilterPlan} from './filter/run_filter_plan.ts';

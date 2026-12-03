@@ -1,6 +1,7 @@
 import {complementSelection, unionSelectionVectors} from '../selection_vector_utils.ts';
 
-import type {ColumnFilter, ColumnTarget, SelectionVector} from '@maplibre/mlt';
+import type {SelectionVector} from '@maplibre/mlt';
+import type {ColumnFilter, ColumnTarget} from './column_filter.ts';
 import type {FilterPlan, FilterPlanLeaf} from './filter_plan.ts';
 
 function noFeatures(featureCount: number): SelectionVector {
