@@ -1,9 +1,9 @@
 import {ConstSelectionVector, FlatSelectionVector, SINGLE_PART_GEOMETRY_TYPE} from '@maplibre/mlt';
 import {intersectSelectionVectors, scanSelection} from '../selection_vector_utils.ts';
-import {matchesNull, type ValueComparisonOperator} from './value_matcher.ts';
 import {columnTypeName, resolveColumnExecutor, type LeafExecutor} from './column_kernel.ts';
 
 import type {MltColumnLayer, MltNamedColumn, SelectionVector} from '@maplibre/mlt';
+import type {ValueComparisonOperator} from './value_matcher.ts';
 
 /** A property column by its name, or the feature ids. */
 export type ColumnTarget = {kind: 'property'; name: string} | {kind: 'id'};
@@ -18,14 +18,14 @@ export type CompareOperator = '==' | '!=' | '<' | '<=' | '>' | '>=';
  */
 export interface ColumnFilter {
     readonly featureCount: number;
-    /** Compares each value with `value`, a missing value only matches `!=` a value that is not null. */
+    /** Compares each value with `value`, a missing value never matches. */
     compare(
         target: ColumnTarget,
         operator: CompareOperator,
         value: unknown,
         candidates?: SelectionVector,
     ): SelectionVector;
-    /** Whether each value is one of `values`, a missing value matches if `values` holds null. */
+    /** Whether each value is one of `values`, a missing value never matches. */
     in(target: ColumnTarget, values: readonly unknown[], candidates?: SelectionVector): SelectionVector;
     /** Whether each feature has a value. */
     has(target: ColumnTarget, candidates?: SelectionVector): SelectionVector;
@@ -94,7 +94,7 @@ export function columnFilter(layer: MltColumnLayer): ColumnFilter {
         candidates: SelectionVector | undefined,
     ): SelectionVector {
         const column = findColumn(layer, target);
-        if (!column) return constantSelection(matchesNull(operator, values), featureCount, candidates);
+        if (!column) return constantSelection(false, featureCount, candidates);
         return scanCandidates(resolveColumnExecutor(column, featureCount, operator, values), candidates);
     }
 

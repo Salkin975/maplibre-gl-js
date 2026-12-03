@@ -195,6 +195,24 @@ test('the zoom is folded into case, in and has', () => {
     expect(select(rows, ['has', ['zoom']])).toEqual([0, 1]);
 });
 
+test('a leaf selects a feature without a value where the style spec matches null', () => {
+    const rows: Row[] = [{properties: {rank: 1}}, {properties: {}}, {properties: {rank: 3}}];
+    expect(select(rows, ['==', ['get', 'rank'], null])).toEqual([1]);
+    expect(select(rows, ['!=', ['get', 'rank'], null])).toEqual([0, 2]);
+    expect(select(rows, ['!=', ['get', 'rank'], 1])).toEqual([1, 2]);
+    expect(select(rows, ['in', ['get', 'rank'], ['literal', [1, null]]])).toEqual([0, 1]);
+    expect(select(rows, ['in', ['get', 'rank'], ['literal', [1]]])).toEqual([0]);
+    expect(select(rows, ['match', ['get', 'rank'], 1, false, true])).toEqual([1, 2]);
+    expect(select(rows, ['<', ['get', 'rank'], 5])).toEqual([0, 2]);
+});
+
+test('a property without a column is missing on every feature, also within the candidates', () => {
+    const rows: Row[] = [{properties: {rank: 1}}, {properties: {rank: 2}}, {properties: {rank: 3}}];
+    expect(select(rows, ['!=', ['get', 'absent'], 1])).toEqual([0, 1, 2]);
+    expect(select(rows, ['in', ['get', 'absent'], ['literal', ['x', null]]])).toEqual([0, 1, 2]);
+    expect(select(rows, ['all', ['>', ['get', 'rank'], 1], ['!=', ['get', 'absent'], 1]])).toEqual([1, 2]);
+});
+
 test('typeof names a missing value null', () => {
     const rows: Row[] = [{properties: {y: 5}}, {properties: {}}, {properties: {y: 7}}];
     expect(select(rows, ['==', ['typeof', ['get', 'y']], 'number'])).toEqual([0, 2]);

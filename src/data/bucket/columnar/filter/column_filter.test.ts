@@ -124,7 +124,7 @@ test('narrows candidates by a nullable code column past the first byte of presen
     });
     const candidates = new FlatSelectionVector(new Uint32Array([0, 2, 3, 5, 6, 8, 9]));
     expect(selected(filter.compare(property('name'), '==', 'x', candidates))).toEqual([0, 3]);
-    expect(selected(filter.compare(property('name'), '!=', 'x', candidates))).toEqual([2, 5, 6, 8, 9]);
+    expect(selected(filter.compare(property('name'), '!=', 'x', candidates))).toEqual([2, 6, 9]);
     expect(selected(filter.in(property('name'), ['y'], candidates))).toEqual([2, 6, 9]);
 });
 
@@ -153,17 +153,17 @@ test('matches a code column once per dictionary entry', () => {
         ]),
     );
     expect(selected(filter.compare(property('class'), '==', 'road'))).toEqual([0]);
-    expect(selected(filter.compare(property('class'), '!=', 'road'))).toEqual([1, 2]);
+    expect(selected(filter.compare(property('class'), '!=', 'road'))).toEqual([1]);
     expect(selected(filter.in(property('class'), ['road', 'park']))).toEqual([0, 1]);
 });
 
-test('answers has and null matching from the present bitmap', () => {
+test('answers has from the present bitmap, a value that is missing never matches', () => {
     const filter = columnFilter(
         layer([{name: 'rank', type: 'i32', values: new Int32Array([1, 0, 3]), present: bits(1, 0, 1)}]),
     );
     expect(selected(filter.has(property('rank')))).toEqual([0, 2]);
-    expect(selected(filter.compare(property('rank'), '!=', 1))).toEqual([1, 2]);
-    expect(selected(filter.in(property('rank'), [null]))).toEqual([1]);
+    expect(selected(filter.compare(property('rank'), '!=', 1))).toEqual([2]);
+    expect(selected(filter.in(property('rank'), [null]))).toEqual([]);
 });
 
 test('selects geometry types, single and multi-part alike', () => {
@@ -186,8 +186,8 @@ test('filters on ids', () => {
 test('treats a column the layer does not have as missing on every feature', () => {
     const filter = columnFilter(layer([]));
     expect(selected(filter.compare(property('missing'), '==', 'x'))).toEqual([]);
-    expect(selected(filter.compare(property('missing'), '!=', 'x'))).toEqual([0, 1, 2]);
-    expect(selected(filter.in(property('missing'), ['x', null]))).toEqual([0, 1, 2]);
+    expect(selected(filter.compare(property('missing'), '!=', 'x'))).toEqual([]);
+    expect(selected(filter.in(property('missing'), ['x', null]))).toEqual([]);
     expect(selected(filter.has(property('missing')))).toEqual([]);
     expect(selected(filter.typeOf(property('missing'), 'null'))).toEqual([0, 1, 2]);
 });
@@ -212,7 +212,7 @@ test('tests only the candidates and leaves them as they were', () => {
     expect(selected(filter.compare(property('rank'), '==', 9, candidates))).toEqual([2]);
     expect(selected(filter.geometryType(['Point'], candidates))).toEqual([]);
     expect(selected(filter.has(property('missing'), candidates))).toEqual([]);
-    expect(selected(filter.compare(property('missing'), '!=', 1, candidates))).toEqual([1, 2]);
+    expect(selected(filter.compare(property('missing'), '!=', 1, candidates))).toEqual([]);
     expect(selected(candidates)).toEqual([1, 2]);
 });
 

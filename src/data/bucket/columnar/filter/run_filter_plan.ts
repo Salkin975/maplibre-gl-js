@@ -12,9 +12,20 @@ function everyFeature(featureCount: number, candidates: SelectionVector | undefi
     return candidates ?? complementSelection(noFeatures(featureCount), featureCount);
 }
 
-/** Runs one leaf. A leaf on the geometry type is an equality or a membership test, or their negation. */
+/** Whether a leaf operand is null. */
+function isNull(value: unknown): boolean {
+    return value === null || value === undefined;
+}
+
+/**
+ * Runs one leaf. A leaf on the geometry type is an equality or a membership test, or their negation.
+ * The column filters never select a feature without a value. The style spec matches such a feature for
+ * `==` null, `!=` a value that is not null, `in` a list with null and `!in` a list without null, so
+ * those leaves add the features without a value.
+ */
 function runLeaf(leaf: FilterPlanLeaf, columns: ColumnFilter, candidates: SelectionVector | undefined): SelectionVector {
-    const complement = (selection: SelectionVector) => complementSelection(selection, columns.featureCount, candidates);
+    const featureCount = columns.featureCount;
+    const complement = (selection: SelectionVector) => complementSelection(selection, featureCount, candidates);
     const values = leaf.values;
 
     if (leaf.target.kind === 'geometry-type') {
@@ -23,15 +34,25 @@ function runLeaf(leaf: FilterPlanLeaf, columns: ColumnFilter, candidates: Select
     }
 
     const target: ColumnTarget = leaf.target;
+    const missing = () => complement(columns.has(target, candidates));
+    const withMissing = (selection: SelectionVector) => unionSelectionVectors([selection, missing()], featureCount);
+    const membership = () => (values.some(isNull) ?
+        withMissing(columns.in(target, values.filter(value => !isNull(value)), candidates)) :
+        columns.in(target, values, candidates));
+
     switch (leaf.operator) {
         case 'in':
-            return columns.in(target, values, candidates);
+            return membership();
         case '!in':
-            return complement(columns.in(target, values, candidates));
+            return complement(membership());
         case 'has':
             return columns.has(target, candidates);
         case '!has':
-            return complement(columns.has(target, candidates));
+            return missing();
+        case '==':
+            return isNull(values[0]) ? missing() : columns.compare(target, '==', values[0], candidates);
+        case '!=':
+            return isNull(values[0]) ? columns.has(target, candidates) : withMissing(columns.compare(target, '!=', values[0], candidates));
         default:
             return columns.compare(target, leaf.operator, values[0], candidates);
     }

@@ -2,7 +2,6 @@ import {ConstSelectionVector, FlatSelectionVector} from '@maplibre/mlt';
 import {scanSelection} from '../selection_vector_utils.ts';
 import {
     createValueMatcher,
-    matchesNull,
     normalizeComparable,
     type ColumnarComparisonOperator,
     type ValueComparisonOperator,
@@ -44,7 +43,6 @@ export function resolveColumnExecutor(
             scanSelection(numFeatures, (index) => hasValue(present, index) === shouldBePresent, selection);
     }
 
-    const isNullMatch = matchesNull(operator, values);
     if ('codes' in column) {
         return resolveCodesExecutor(column.codes, column.dictionary, numFeatures, operator, values, present);
     }
@@ -57,7 +55,7 @@ export function resolveColumnExecutor(
 
     const raw = column.values;
     if (NUMBER_TYPES.has(column.type) && !isBigIntArray(raw)) {
-        const numberExecutor = resolveNumberExecutor(raw, present, numFeatures, operator, values, isNullMatch);
+        const numberExecutor = resolveNumberExecutor(raw, present, numFeatures, operator, values);
         if (numberExecutor) return numberExecutor;
     }
     return resolveScanExecutor((index) => raw[index], present, numFeatures, operator, values);
@@ -77,15 +75,14 @@ function resolveScanExecutor(
     values: readonly unknown[],
 ): LeafExecutor {
     const matchesValue = createValueMatcher(operator, values);
-    const isNullMatch = matchesNull(operator, values);
     const read = typeof reader === 'function' ? reader : (index: number) => reader[index];
     return (selection) =>
         scanSelection(
             numFeatures,
             (index) => {
-                if (!hasValue(present, index)) return isNullMatch;
+                if (!hasValue(present, index)) return false;
                 const value = normalizeComparable(read(index));
-                return value === undefined ? isNullMatch : matchesValue(value);
+                return value !== undefined && matchesValue(value);
             },
             selection,
         );
@@ -101,7 +98,6 @@ function resolveNumberExecutor(
     numFeatures: number,
     operator: ValueComparisonOperator,
     values: readonly unknown[],
-    isNullMatch: boolean,
 ): LeafExecutor | undefined {
     const operand = values[0];
     if (values.length !== 1 || typeof operand !== 'number') return undefined;
@@ -109,22 +105,22 @@ function resolveNumberExecutor(
     let matches: (index: number) => boolean;
     switch (operator) {
         case '==':
-            matches = (index) => (hasValue(present, index) ? raw[index] === operand : isNullMatch);
+            matches = (index) => hasValue(present, index) && raw[index] === operand;
             break;
         case '!=':
-            matches = (index) => (hasValue(present, index) ? raw[index] !== operand : isNullMatch);
+            matches = (index) => hasValue(present, index) && raw[index] !== operand;
             break;
         case '>':
-            matches = (index) => (hasValue(present, index) ? raw[index] > operand : isNullMatch);
+            matches = (index) => hasValue(present, index) && raw[index] > operand;
             break;
         case '>=':
-            matches = (index) => (hasValue(present, index) ? raw[index] >= operand : isNullMatch);
+            matches = (index) => hasValue(present, index) && raw[index] >= operand;
             break;
         case '<':
-            matches = (index) => (hasValue(present, index) ? raw[index] < operand : isNullMatch);
+            matches = (index) => hasValue(present, index) && raw[index] < operand;
             break;
         case '<=':
-            matches = (index) => (hasValue(present, index) ? raw[index] <= operand : isNullMatch);
+            matches = (index) => hasValue(present, index) && raw[index] <= operand;
             break;
         default:
             return undefined;
@@ -146,21 +142,19 @@ function resolveCodesExecutor(
     for (let code = 0; code < dictionary.length; code++) {
         if (matchesValue(dictionary[code])) matchingCodes[code] = 1;
     }
-    const isNullMatch = matchesNull(operator, values);
     return (selection: SelectionVector | undefined) =>
-        scanDictionaryCodes(numFeatures, codes, matchingCodes, present, isNullMatch, selection);
+        scanDictionaryCodes(numFeatures, codes, matchingCodes, present, selection);
 }
 
 /**
- * Selects the rows whose dictionary code is marked in `matchingCodes`, and the rows without a value
- * if `isNullMatch`. A flat `selection` is narrowed in place.
+ * Selects the rows that have a value and whose dictionary code is marked in `matchingCodes`. A flat
+ * `selection` is narrowed in place.
  */
 function scanDictionaryCodes(
     size: number,
     indices: Uint32Array,
     matchingCodes: Uint8Array,
     presentBits: Uint8Array | undefined,
-    isNullMatch: boolean,
     selection?: SelectionVector,
 ): SelectionVector {
     if (selection instanceof FlatSelectionVector) {
@@ -169,7 +163,7 @@ function scanDictionaryCodes(
         let writeIndex = 0;
         for (let i = 0; i < limit; i++) {
             const index = selectedIndices[i];
-            if (dictionaryRowMatches(index, indices, matchingCodes, presentBits, isNullMatch)) {
+            if (dictionaryRowMatches(index, indices, matchingCodes, presentBits)) {
                 selectedIndices[writeIndex++] = index;
             }
         }
@@ -181,7 +175,7 @@ function scanDictionaryCodes(
     const selectedIndices = new Uint32Array(size);
     let writeIndex = 0;
     for (let index = 0; index < size; index++) {
-        if (dictionaryRowMatches(index, indices, matchingCodes, presentBits, isNullMatch)) {
+        if (dictionaryRowMatches(index, indices, matchingCodes, presentBits)) {
             selectedIndices[writeIndex++] = index;
         }
     }
@@ -195,8 +189,7 @@ function dictionaryRowMatches(
     indices: Uint32Array,
     matchingCodes: Uint8Array,
     presentBits: Uint8Array | undefined,
-    isNullMatch: boolean,
 ): boolean {
-    if (presentBits !== undefined && ((presentBits[index >> 3] >> (index & 7)) & 1) === 0) return isNullMatch;
+    if (presentBits !== undefined && ((presentBits[index >> 3] >> (index & 7)) & 1) === 0) return false;
     return matchingCodes[indices[index]] !== 0;
 }

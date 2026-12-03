@@ -19,27 +19,6 @@ export function normalizeComparable(value: unknown): Comparable | undefined {
 /** The operators that compare a value. */
 export type ValueComparisonOperator = Exclude<ColumnarComparisonOperator, 'has' | '!has'>;
 
-// Returns true if the value is null or undefined
-function isNullOperand(value: unknown): boolean {
-    return value === null || value === undefined;
-}
-
-/** Returns true if the operator matches a value that is missing, for the given operands. */
-export function matchesNull(operator: ValueComparisonOperator, value: readonly unknown[]): boolean {
-    switch (operator) {
-        case '==':
-            return value.every(isNullOperand);
-        case '!=':
-            return !value.every(isNullOperand);
-        case 'in':
-            return value.some(isNullOperand);
-        case '!in':
-            return !value.some(isNullOperand);
-        default:
-            return false;
-    }
-}
-
 /** Converts integers to numbers, rounding one outside the safe range as MVT does. */
 function narrow(value: Comparable): Comparable {
     return typeof value === 'bigint' ? Number(value) : value;
