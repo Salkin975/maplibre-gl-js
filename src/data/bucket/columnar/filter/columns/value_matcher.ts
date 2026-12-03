@@ -1,6 +1,6 @@
 /** The operators a column kernel answers. */
 export type ColumnarComparisonOperator = '==' | '!=' | '>' | '>=' | '<' | '<=' | 'in' | '!in' | 'has' | '!has';
-type Comparable = string | number | boolean | bigint;
+type Comparable = string | number | boolean;
 type OrderingOperator = '>' | '>=' | '<' | '<=';
 
 /** Whether a value matches, built once per leaf. */
@@ -9,7 +9,7 @@ export type ValueMatcher = (value: Comparable) => boolean;
 const MATCHES_NOTHING: ValueMatcher = () => false;
 const MATCHES_ANYTHING: ValueMatcher = () => true;
 
-/** Normalizes the value to a Comparable type for consistent processing. */
+/** The value as a string, number or boolean, an integer as a number rounded as MVT rounds it; `undefined` for any other value. */
 export function normalizeComparable(value: unknown): Comparable | undefined {
     if (typeof value === 'bigint') return Number(value);
     if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') return value;
@@ -19,16 +19,9 @@ export function normalizeComparable(value: unknown): Comparable | undefined {
 /** The operators that compare a value. */
 export type ValueComparisonOperator = Exclude<ColumnarComparisonOperator, 'has' | '!has'>;
 
-/** Converts integers to numbers, rounding one outside the safe range as MVT does. */
-function narrow(value: Comparable): Comparable {
-    return typeof value === 'bigint' ? Number(value) : value;
-}
-
-/** Orders numbers and integers, other types yield NaN and fail every relational operator. */
+/** Orders numbers, other types yield NaN and fail every relational operator. */
 function numericKey(value: Comparable): number {
-    if (typeof value === 'number') return value;
-    if (typeof value === 'bigint') return Number(value);
-    return Number.NaN;
+    return typeof value === 'number' ? value : Number.NaN;
 }
 
 /** Booleans only order against booleans, other types yield NaN. */
@@ -41,10 +34,6 @@ function createEqualityMatcher(operand: unknown, isNegated: boolean): ValueMatch
     // An operand without a comparable value equals nothing
     if (matchValue === undefined) return isNegated ? MATCHES_ANYTHING : MATCHES_NOTHING;
 
-    // Only numeric operands can match an integer value, so only they narrow
-    if (typeof matchValue === 'number') {
-        return isNegated ? (value) => narrow(value) !== matchValue : (value) => narrow(value) === matchValue;
-    }
     return isNegated ? (value) => value !== matchValue : (value) => value === matchValue;
 }
 function createMembershipMatcher(operands: readonly unknown[], isNegated: boolean): ValueMatcher {
@@ -56,7 +45,7 @@ function createMembershipMatcher(operands: readonly unknown[], isNegated: boolea
     }
     if (matchValues.size === 0) return isNegated ? MATCHES_ANYTHING : MATCHES_NOTHING;
 
-    return isNegated ? (value) => !matchValues.has(narrow(value)) : (value) => matchValues.has(narrow(value));
+    return isNegated ? (value) => !matchValues.has(value) : (value) => matchValues.has(value);
 }
 
 function createOrderingMatcher(operator: OrderingOperator, operand: unknown): ValueMatcher {

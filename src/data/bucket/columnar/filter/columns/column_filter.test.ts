@@ -6,7 +6,7 @@ import {columnFilter, type ColumnFilter, type ColumnTarget} from './column_filte
 
 import type {FeatureTable, MltColumnLayer, MltNamedColumn, SelectionVector} from '@maplibre/mlt';
 
-const TILE_DIR = path.join(__dirname, '../../../../../test/integration/assets/tiles/mlt');
+const TILE_DIR = path.join(__dirname, '../../../../../../test/integration/assets/tiles/mlt');
 
 /** The MLT tiles of the integration assets, each with several layers. */
 const REAL_TILES = ['5/17/10', '5/22/12', '14/8716/5685', '14/8717/5679'];

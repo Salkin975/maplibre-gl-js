@@ -7,7 +7,7 @@ import {GlyphAtlas} from '../render/glyph_atlas.ts';
 import {EvaluationParameters} from '../style/evaluation_parameters.ts';
 import {OverscaledTileID} from '../tile/tile_id.ts';
 import {type GetDashesResponse, MessageType, type GetImagesResponse} from '../util/actor_messages.ts';
-import {planColumnFilter} from '../data/bucket/columnar/filter/filter_plan.ts';
+import {planColumnFilter} from '../data/bucket/columnar/filter/planning/filter_plan.ts';
 import {isMLTVectorTileLayer, MLTVectorTile, storesTrianglesOnly, type MLTVectorTileLayer} from './vector_tile_mlt.ts';
 
 import type {Bucket, IndexedFeature, PopulateParameters} from '../data/bucket.ts';
@@ -115,7 +115,7 @@ export class WorkerTile {
             const sourceLayerIndex = sourceLayerCoder.encode(sourceLayerId);
             const mltLayer = isMLTVectorTileLayer(sourceLayer) ? sourceLayer : undefined;
             const features = mltLayer ? [] : indexFeatures(sourceLayer, sourceLayerId, sourceLayerIndex, featureIndex);
-            let mltRows: IndexedFeature[] | undefined;
+            let mltRows: IndexedFeature[] | undefined = undefined;
             const trianglesOnly = mltLayer !== undefined && holdsTrianglesOnly(mltLayer);
 
             for (const family of layerFamilies[sourceLayerId]) {
@@ -148,7 +148,7 @@ export class WorkerTile {
                 if (mltLayer) {
                     populateFeatures = bucket.isColumnar ?
                         mltLayer :
-                        (mltRows ??= mltLayer.indexedFeatures((feature) => featureIndex.getId(feature, sourceLayerId), sourceLayerIndex));
+                        (mltRows ??= indexFeatures(mltLayer, sourceLayerId, sourceLayerIndex, featureIndex));
                 }
                 bucket.populate(populateFeatures, options, this.tileID.canonical);
                 featureIndex.bucketLayerIDs.push(family.map((l) => l.id));
@@ -235,8 +235,8 @@ export class WorkerTile {
 }
 
 /**
- * Returns the row list a row-based bucket of `sourceLayer`, a layer without a feature table, is
- * populated from.
+ * Returns the row list a row-based bucket of `sourceLayer` is populated from. A columnar bucket reads an
+ * MLT layer's feature table directly and never needs it.
  */
 function indexFeatures(sourceLayer: VectorTileLayerLike, sourceLayerId: string, sourceLayerIndex: number, featureIndex: FeatureIndex): IndexedFeature[] {
     const features: IndexedFeature[] = [];

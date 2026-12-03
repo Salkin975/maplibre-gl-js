@@ -1,9 +1,9 @@
 import {planColumnFilter} from './filter_plan.ts';
 import {COMPOUND_OPERATORS} from './filter_operands.ts';
-import {warnOnce} from '../../../../util/util.ts';
+import {warnOnce} from '../../../../../util/util.ts';
 
 import type {FilterSpecification} from '@maplibre/maplibre-gl-style-spec';
-import type {TileEncoding} from '../../../../source/worker_source.ts';
+import type {TileEncoding} from '../../../../../source/worker_source.ts';
 
 /** The innermost part of `filter` that cannot be planned, so that the warning names it instead of the whole filter. */
 function findOffendingNode(filter: unknown, zoom: number): unknown {

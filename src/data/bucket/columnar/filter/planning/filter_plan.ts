@@ -44,6 +44,10 @@ function leaf(operator: LeafOperator, target: FilterTarget, values: unknown[]): 
     return {kind: 'leaf', operator, target, values};
 }
 
+function compound(operator: 'all' | 'any' | 'none', children: FilterPlan[]): FilterPlan {
+    return {kind: 'compound', operator, children};
+}
+
 /** Geometry types are names, so they have no order. */
 function isOrderingOnGeometryType(target: FilterTarget, operator: string): boolean {
     return target.kind === 'geometry-type' && ORDERING_OPERATORS.has(operator);
@@ -111,32 +115,31 @@ function planCase(expression: readonly unknown[]): FilterPlan | undefined {
         const outputExpression = planExpression(expression[i + 1]);
         if (!testExpression || !outputExpression) return undefined;
 
-        branches.push({kind: 'compound', operator: 'all', children: [...negatedPriorTests, testExpression, outputExpression]});
-        negatedPriorTests.push({kind: 'compound', operator: 'none', children: [testExpression]});
+        branches.push(compound('all', [...negatedPriorTests, testExpression, outputExpression]));
+        negatedPriorTests.push(compound('none', [testExpression]));
     }
 
     const fallbackExpression = planExpression(expression[expression.length - 1]);
     if (!fallbackExpression) return undefined;
 
-    branches.push({kind: 'compound', operator: 'all', children: [...negatedPriorTests, fallbackExpression]});
-    return {kind: 'compound', operator: 'any', children: branches};
+    branches.push(compound('all', [...negatedPriorTests, fallbackExpression]));
+    return compound('any', branches);
+}
+
+/** A leaf on the target `expression[1]` with `values`, `undefined` if either cannot be planned. */
+function planTargetLeaf(operator: LeafOperator, expression: readonly unknown[], values: unknown[] | undefined): FilterPlanLeaf | undefined {
+    const target = planExpressionTarget(expression[1]);
+    if (!target || !values || isOrderingOnGeometryType(target, operator)) return undefined;
+    return leaf(operator, target, values);
 }
 
 function planExpressionComparison(operator: LeafOperator, expression: readonly unknown[]): FilterPlanLeaf | undefined {
     if (expression.length !== 3) return undefined;
-    const target = planExpressionTarget(expression[1]);
-    if (!target || isOrderingOnGeometryType(target, operator)) return undefined;
-    const comparisonValues = normalizeComparisonValue(expression[2]);
-    if (!comparisonValues) return undefined;
-    return leaf(operator, target, comparisonValues);
+    return planTargetLeaf(operator, expression, normalizeComparisonValue(expression[2]));
 }
 
 function planExpressionMembership(expression: readonly unknown[]): FilterPlanLeaf | undefined {
-    const target = planExpressionTarget(expression[1]);
-    if (!target) return undefined;
-    const comparisonValues = normalizeLiteralMembershipValue(expression);
-    if (!comparisonValues) return undefined;
-    return leaf('in', target, comparisonValues);
+    return planTargetLeaf('in', expression, normalizeLiteralMembershipValue(expression));
 }
 
 function planExpressionChildren(expression: readonly unknown[]): FilterPlan[] | undefined {
@@ -172,7 +175,7 @@ function planExpression(expression: unknown): FilterPlan | undefined {
         if (operator === '!' && expression.length !== 2) return undefined;
         const children = planExpressionChildren(expression);
         if (!children) return undefined;
-        return {kind: 'compound', operator: operator === '!' ? 'none' : operator, children};
+        return compound(operator === '!' ? 'none' : operator, children);
     }
 
     if (operator === 'match') return planMatch(expression);

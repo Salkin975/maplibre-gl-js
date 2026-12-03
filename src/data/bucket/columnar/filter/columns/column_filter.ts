@@ -1,9 +1,9 @@
-import {ConstSelectionVector, FlatSelectionVector, SINGLE_PART_GEOMETRY_TYPE} from '@maplibre/mlt';
-import {intersectSelectionVectors, scanSelection} from '../selection_vector_utils.ts';
-import {columnTypeName, resolveColumnExecutor, type LeafExecutor} from './column_kernel.ts';
+import {ConstSelectionVector, SINGLE_PART_GEOMETRY_TYPE} from '@maplibre/mlt';
+import {copySelection, scanSelection} from '../selection/selection_vector_utils.ts';
+import {columnTypeName, hasValue, resolveColumnExecutor} from './column_kernel.ts';
 
 import type {MltColumnLayer, MltNamedColumn, SelectionVector} from '@maplibre/mlt';
-import type {ValueComparisonOperator} from './value_matcher.ts';
+import type {ColumnarComparisonOperator} from './value_matcher.ts';
 
 /** A property column by its name, or the feature ids. */
 export type ColumnTarget = {kind: 'property'; name: string} | {kind: 'id'};
@@ -51,10 +51,9 @@ const MULTI_PART_OFFSET = 3;
 function idColumn(layer: MltColumnLayer): MltNamedColumn | undefined {
     const ids = layer.ids;
     if (!ids) return undefined;
-    if (ids.values instanceof Float64Array) {
-        return {name: '$id', type: 'f64', values: ids.values, ...(ids.present && {present: ids.present})};
-    }
-    return {name: '$id', type: 'u64', values: ids.values, ...(ids.present && {present: ids.present})};
+    const present = ids.present && {present: ids.present};
+    if (ids.values instanceof Float64Array) return {name: '$id', type: 'f64', values: ids.values, ...present};
+    return {name: '$id', type: 'u64', values: ids.values, ...present};
 }
 
 function findColumn(layer: MltColumnLayer, target: ColumnTarget): MltNamedColumn | undefined {
@@ -66,36 +65,31 @@ function findColumn(layer: MltColumnLayer, target: ColumnTarget): MltNamedColumn
     return undefined;
 }
 
-/** A copy the kernels can narrow in place, so the caller's candidates stay as they were. */
-function ownCandidates(candidates: SelectionVector | undefined): SelectionVector | undefined {
-    if (!candidates || candidates instanceof ConstSelectionVector) return candidates;
-    return new FlatSelectionVector(candidates.selectionValues().slice(0, candidates.limit));
-}
-
 /** Every candidate or none, for an answer that is the same for every feature. */
 function constantSelection(isMatch: boolean, featureCount: number, candidates?: SelectionVector): SelectionVector {
-    const selection = isMatch ? ConstSelectionVector.full(featureCount) : ConstSelectionVector.empty(featureCount);
-    return candidates ? intersectSelectionVectors(ownCandidates(candidates), selection) : selection;
+    if (!isMatch) return ConstSelectionVector.empty(featureCount);
+    return copySelection(candidates) ?? ConstSelectionVector.full(featureCount);
 }
 
-/** Runs `executor` on a copy of `candidates`, see {@link ownCandidates}. */
-function scanCandidates(executor: LeafExecutor, candidates: SelectionVector | undefined): SelectionVector {
-    return executor(ownCandidates(candidates));
+/** The candidates, or all features, for which `matches` is true; `candidates` stays as it was. */
+function scanCandidates(featureCount: number, matches: (index: number) => boolean, candidates?: SelectionVector): SelectionVector {
+    return scanSelection(featureCount, matches, copySelection(candidates));
 }
 
 /** The filters of `layer`, see {@link ColumnFilter}. */
 export function columnFilter(layer: MltColumnLayer): ColumnFilter {
     const featureCount = layer.featureCount;
 
+    /** A missing column selects nothing, the kernels narrow a copy of `candidates`. */
     function valueFilter(
         target: ColumnTarget,
-        operator: ValueComparisonOperator,
+        operator: ColumnarComparisonOperator,
         values: readonly unknown[],
         candidates: SelectionVector | undefined,
     ): SelectionVector {
         const column = findColumn(layer, target);
         if (!column) return constantSelection(false, featureCount, candidates);
-        return scanCandidates(resolveColumnExecutor(column, featureCount, operator, values), candidates);
+        return resolveColumnExecutor(column, featureCount, operator, values)(copySelection(candidates));
     }
 
     return {
@@ -107,9 +101,7 @@ export function columnFilter(layer: MltColumnLayer): ColumnFilter {
             return valueFilter(target, 'in', values, candidates);
         },
         has(target, candidates) {
-            const column = findColumn(layer, target);
-            if (!column) return constantSelection(false, featureCount, candidates);
-            return scanCandidates(resolveColumnExecutor(column, featureCount, 'has', []), candidates);
+            return valueFilter(target, 'has', [], candidates);
         },
         geometryType(types, candidates) {
             const isMatchingType = new Uint8Array(2 * MULTI_PART_OFFSET + 1);
@@ -120,11 +112,7 @@ export function columnFilter(layer: MltColumnLayer): ColumnFilter {
                 isMatchingType[type + MULTI_PART_OFFSET] = 1;
             }
             const geometryTypes = layer.geometry.types;
-            return scanSelection(
-                featureCount,
-                (index) => isMatchingType[geometryTypes[index]] === 1,
-                ownCandidates(candidates),
-            );
+            return scanCandidates(featureCount, (index) => isMatchingType[geometryTypes[index]] === 1, candidates);
         },
         typeOf(target, typeName, candidates) {
             const column = findColumn(layer, target);
@@ -135,11 +123,7 @@ export function columnFilter(layer: MltColumnLayer): ColumnFilter {
             // A feature without a value is null, the others have the type of the column
             const matchesPresent = typeName === columnType;
             const matchesMissing = typeName === 'null';
-            return scanSelection(
-                featureCount,
-                (index) => (((present[index >> 3] >> (index & 7)) & 1) === 1 ? matchesPresent : matchesMissing),
-                ownCandidates(candidates),
-            );
+            return scanCandidates(featureCount, (index) => (hasValue(present, index) ? matchesPresent : matchesMissing), candidates);
         },
     };
 }

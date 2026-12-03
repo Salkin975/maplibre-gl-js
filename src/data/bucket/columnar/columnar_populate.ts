@@ -1,8 +1,8 @@
 import {layerColumns} from '@maplibre/mlt';
-import {columnFilter} from './filter/column_filter.ts';
-import {planColumnFilter, planPropertyNames} from './filter/filter_plan.ts';
-import {isColumnarFilterSupported} from './filter/filter_support.ts';
-import {runFilterPlan} from './filter/run_filter_plan.ts';
+import {columnFilter} from './filter/columns/column_filter.ts';
+import {planColumnFilter, planPropertyNames} from './filter/planning/filter_plan.ts';
+import {isColumnarFilterSupported} from './filter/planning/filter_support.ts';
+import {runFilterPlan} from './filter/execution/run_filter_plan.ts';
 import {loadGeometry} from '../../load_geometry.ts';
 import {warnOnce} from '../../../util/util.ts';
 

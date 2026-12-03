@@ -3,7 +3,7 @@ import {GEOJSONVT_CLIP_END, GEOJSONVT_CLIP_START} from '@maplibre/geojson-vt';
 import {warnOnce} from '../../../util/util.ts';
 import {isPreTessellated, storesTrianglesOnly} from '../../../source/vector_tile_mlt.ts';
 import {selectColumnarFeatures, materializeSelectedFeatures} from './columnar_populate.ts';
-import {intersectSelectionVectors, unionSelectionVectors} from './selection_vector_utils.ts';
+import {intersectSelectionVectors, unionSelectionVectors} from './filter/selection/selection_vector_utils.ts';
 
 import type {FeatureTable, SelectionVector} from '@maplibre/mlt';
 import type {FilterSpecification} from '@maplibre/maplibre-gl-style-spec';

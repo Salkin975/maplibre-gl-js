@@ -1,5 +1,5 @@
-import {ConstSelectionVector, FlatSelectionVector} from '@maplibre/mlt';
-import {scanSelection} from '../selection_vector_utils.ts';
+import {FlatSelectionVector} from '@maplibre/mlt';
+import {scanSelection, selectionOf} from '../selection/selection_vector_utils.ts';
 import {
     createValueMatcher,
     normalizeComparable,
@@ -17,7 +17,7 @@ type NumberArray = Int8Array | Uint8Array | Int32Array | Uint32Array | Float32Ar
 const NUMBER_TYPES = new Set<MltColumnType>(['i8', 'u8', 'i32', 'u32', 'i64', 'u64', 'f32', 'f64']);
 
 /** Whether feature `index` has a value, `present` is one bit per feature and left out when all have one. */
-function hasValue(present: Uint8Array | undefined, index: number): boolean {
+export function hasValue(present: Uint8Array | undefined, index: number): boolean {
     return present === undefined || ((present[index >> 3] >> (index & 7)) & 1) === 1;
 }
 
@@ -179,9 +179,7 @@ function scanDictionaryCodes(
             selectedIndices[writeIndex++] = index;
         }
     }
-    if (writeIndex === 0) return ConstSelectionVector.empty(size);
-    if (writeIndex === size) return ConstSelectionVector.full(size);
-    return new FlatSelectionVector(selectedIndices, writeIndex);
+    return selectionOf(selectedIndices, writeIndex, size);
 }
 
 function dictionaryRowMatches(
@@ -190,6 +188,5 @@ function dictionaryRowMatches(
     matchingCodes: Uint8Array,
     presentBits: Uint8Array | undefined,
 ): boolean {
-    if (presentBits !== undefined && ((presentBits[index >> 3] >> (index & 7)) & 1) === 0) return false;
-    return matchingCodes[indices[index]] !== 0;
+    return hasValue(presentBits, index) && matchingCodes[indices[index]] !== 0;
 }

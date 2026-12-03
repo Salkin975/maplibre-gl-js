@@ -5,7 +5,7 @@ import {EXTENT} from '../../extent.ts';
 import {MAX_COORDINATE, MIN_COORDINATE} from '../../load_geometry.ts';
 import {EARCUT_MAX_RINGS} from '../earcut_max_rings.ts';
 import {SegmentVector} from '../../segment.ts';
-import {tessellatedVertexBase} from '../../../source/vector_tile_mlt.ts';
+import {partBoundary, tessellatedVertexBase, vertexPosition} from '../../../source/vector_tile_mlt.ts';
 import {triangleCrossProduct} from './triangle_winding.ts';
 import {fixWindingOrder} from '../../../render/subdivision.ts';
 import {fillLargeMeshArrays} from '../../../render/fill_large_mesh_arrays.ts';
@@ -118,8 +118,8 @@ function locateTessellatedFeature(geometryVector: GpuVector, index: number): Tes
         return {vertexBase, numVertices, triangleStart, triangleEnd, firstRing: 0, endRing: 0};
     }
 
-    const firstRing = firstRingOf(topologyVector, index);
-    const endRing = endRingOf(topologyVector, index);
+    const firstRing = ringBoundary(topologyVector, index);
+    const endRing = ringBoundary(topologyVector, index + 1);
     const vertexBase = ringOffsets[firstRing];
     const numVertices = ringOffsets[endRing] - vertexBase;
     return {vertexBase, numVertices, triangleStart, triangleEnd, firstRing, endRing};
@@ -166,15 +166,9 @@ function writeMesh(target: FillMeshTarget, mesh: FillMesh): void {
     );
 }
 
-/** The index of the first ring of feature `index`. */
-function firstRingOf(topology: Topology | undefined, index: number): number {
-    const part = topology?.geometryOffsets?.[index] ?? index;
-    return topology?.partOffsets?.[part] ?? part;
-}
-
-/** The index one past the last ring of feature `index`. */
-function endRingOf(topology: Topology | undefined, index: number): number {
-    const part = topology?.geometryOffsets?.[index + 1] ?? index + 1;
+/** The first ring of feature `index`, or one past the last ring of feature `index - 1`. */
+function ringBoundary(topology: Topology | undefined, index: number): number {
+    const part = partBoundary(topology, index);
     return topology?.partOffsets?.[part] ?? part;
 }
 
@@ -230,7 +224,7 @@ export function reserveTessellatedFill(target: FillMeshTarget, geometryVector: G
     let vertices = 0;
     for (const {index} of features) {
         triangles += triangleOffsets[index + 1] - triangleOffsets[index];
-        if (ringOffsets) vertices += ringOffsets[endRingOf(topologyVector, index)] - ringOffsets[firstRingOf(topologyVector, index)];
+        if (ringOffsets) vertices += ringOffsets[ringBoundary(topologyVector, index + 1)] - ringOffsets[ringBoundary(topologyVector, index)];
     }
     target.indexArray.reserve(target.indexArray.length + triangles);
     if (!ringOffsets) return;
@@ -249,8 +243,8 @@ export function reserveEarcutFill(target: FillMeshTarget, geometryVector: Geomet
     let vertices = 0;
     let rings = 0;
     for (const {index} of features) {
-        const firstRing = firstRingOf(topologyVector, index);
-        const endRing = endRingOf(topologyVector, index);
+        const firstRing = ringBoundary(topologyVector, index);
+        const endRing = ringBoundary(topologyVector, index + 1);
         vertices += ringOffsets[endRing] - ringOffsets[firstRing];
         rings += endRing - firstRing;
     }
@@ -292,8 +286,8 @@ function readScaledRings(geometryVector: GeometryVector, index: number, scale: n
     const coordinates: number[] = [];
     const ringStarts: number[] = [];
 
-    const endRing = endRingOf(topologyVector, index);
-    for (let ring = firstRingOf(topologyVector, index); ring < endRing; ring++) {
+    const endRing = ringBoundary(topologyVector, index + 1);
+    for (let ring = ringBoundary(topologyVector, index); ring < endRing; ring++) {
         const start = ringOffsets[ring];
         const end = ringOffsets[ring + 1];
         ringStarts.push(coordinates.length / 2);
@@ -301,7 +295,7 @@ function readScaledRings(geometryVector: GeometryVector, index: number, scale: n
 
         const first = coordinates.length;
         for (let vertex = start; vertex < end; vertex++) {
-            const offset = (vertexOffsets ? vertexOffsets[vertex] : vertex) * 2;
+            const offset = vertexPosition(vertexOffsets, vertex);
             coordinates.push(scaleCheckedCoordinate(vertexBuffer[offset], scale), scaleCheckedCoordinate(vertexBuffer[offset + 1], scale));
         }
         coordinates.push(coordinates[first], coordinates[first + 1]);
@@ -331,8 +325,8 @@ function classifyRingRanges({coordinates, ringStarts}: ScaledRings): number[][] 
 
     const polygons: number[][] = [];
     const areas: number[] = [];
-    let polygon: number[] | undefined;
-    let ccw: boolean | undefined;
+    let polygon: number[] | undefined = undefined;
+    let ccw: boolean | undefined = undefined;
     for (let ring = 0; ring < ringCount; ring++) {
         const area = signedArea(coordinates, ringStarts[ring], ringStarts[ring + 1]);
         if (area === 0) continue;
@@ -390,7 +384,7 @@ function buildEarcutMesh({coordinates, ringStarts}: ScaledRings, polygon: number
 function buildBoundingBox(vertexBuffer: Int32Array | Uint32Array, vertexOffsets: Uint32Array | undefined, start: number, end: number, scale: number): Point[] {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let vertex = start; vertex < end; vertex++) {
-        const offset = (vertexOffsets ? vertexOffsets[vertex] : vertex) * 2;
+        const offset = vertexPosition(vertexOffsets, vertex);
         const x = vertexBuffer[offset];
         const y = vertexBuffer[offset + 1];
         if (x < minX) minX = x;
@@ -409,8 +403,8 @@ export function buildRingBoundingBoxes(geometryVector: GeometryVector, index: nu
     const {vertexBuffer, vertexOffsets, topologyVector} = geometryVector;
     const ringOffsets = topologyVector.ringOffsets;
     const boxes: Point[][] = [];
-    const endRing = endRingOf(topologyVector, index);
-    for (let ring = firstRingOf(topologyVector, index); ring < endRing; ring++) {
+    const endRing = ringBoundary(topologyVector, index + 1);
+    for (let ring = ringBoundary(topologyVector, index); ring < endRing; ring++) {
         boxes.push(buildBoundingBox(vertexBuffer, vertexOffsets, ringOffsets[ring], ringOffsets[ring + 1], scale));
     }
     return boxes;

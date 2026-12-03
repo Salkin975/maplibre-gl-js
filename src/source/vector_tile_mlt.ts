@@ -3,7 +3,6 @@ import {type FeatureTable, type LayerBlock, createRowView, decodeTile, GEOMETRY_
 import {triangleCrossProduct} from '../data/bucket/columnar/triangle_winding.ts';
 
 import type {VectorTileFeatureLike, VectorTileLayerLike, VectorTileLike} from '@maplibre/vt-pbf';
-import type {IndexedFeature} from '../data/bucket.ts';
 
 /** The geometry, part and ring offsets that tell which vertices belong to which feature. */
 type TopologyVector = GeometryVector['topologyVector'];
@@ -95,12 +94,22 @@ class MLTVectorTileFeature implements VectorTileFeatureLike {
  * through `vertexOffsets` when the layer stores its vertices in a dictionary. A ring is closed by
  * repeating its first point.
  */
+/** Where vertex `vertex`'s x lies in the vertex buffer, through `vertexOffsets` when the layer stores its vertices in a dictionary. */
+export function vertexPosition(vertexOffsets: Uint32Array | undefined, vertex: number): number {
+    return (vertexOffsets ? vertexOffsets[vertex] : vertex) * 2;
+}
+
+/** The first part of feature `index`, or the end of the last feature's parts when `index` is the number of features. */
+export function partBoundary(topology: TopologyVector | undefined, index: number): number {
+    return topology?.geometryOffsets?.[index] ?? index;
+}
+
 function readVertices(vertexBuffer: Int32Array | Uint32Array, vertexOffsets: Uint32Array | undefined, start: number, end: number, closeRing: boolean): Point[] {
     const count = end - start;
     const closed = closeRing && count > 0;
     const points = new Array<Point>(closed ? count + 1 : count);
     for (let i = 0; i < count; i++) {
-        const offset = vertexOffsets ? vertexOffsets[start + i] * 2 : (start + i) * 2;
+        const offset = vertexPosition(vertexOffsets, start + i);
         points[i] = new Point(vertexBuffer[offset], vertexBuffer[offset + 1]);
     }
     if (closed) points[count] = new Point(points[0].x, points[0].y);
@@ -139,8 +148,8 @@ function readGeometry(geometryVector: GeometryVector | GpuVector, index: number)
     const vertexBuffer = geometryVector.vertexBuffer;
     const vertexOffsets = geometryVector instanceof GeometryVector ? geometryVector.vertexOffsets : undefined;
     const topology: TopologyVector = geometryVector.topologyVector ?? {};
-    const rootStart = topology.geometryOffsets?.[index] ?? index;
-    const rootEnd = topology.geometryOffsets?.[index + 1] ?? index + 1;
+    const rootStart = partBoundary(topology, index);
+    const rootEnd = partBoundary(topology, index + 1);
 
     switch (geometryVector.geometryType(index)) {
         case GEOMETRY_TYPE.POINT: {
@@ -299,21 +308,6 @@ export class MLTVectorTileLayer implements VectorTileLayerLike {
 
     feature(i: number): VectorTileFeatureLike {
         return new MLTVectorTileFeature(this, i);
-    }
-
-    /**
-     * Reads every feature into the row list a row-based bucket populates from. A columnar bucket
-     * reads `featureTable` directly and never needs it.
-     *
-     * @param getId - resolves a feature's id, which depends on the source's `promoteId`
-     */
-    indexedFeatures(getId: (feature: VectorTileFeatureLike) => string | number, sourceLayerIndex: number): IndexedFeature[] {
-        const features: IndexedFeature[] = [];
-        for (let index = 0; index < this.length; index++) {
-            const feature = this.feature(index);
-            features.push({feature, id: getId(feature), index, sourceLayerIndex});
-        }
-        return features;
     }
 
     /**
